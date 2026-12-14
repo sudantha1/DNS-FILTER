@@ -30,8 +30,8 @@ func (r *RebindingResolver) Resolve(ctx context.Context, req *model.Request) (*m
 		return resp, err
 	}
 
-	// Only inspect upstream-derived answers; skip trusted CustomDNS / Blocked responses.
-	if resp.RType != model.ResponseResolved && resp.RType != model.ResponseCached {
+	// Only inspect upstream-derived answers (resolved, cached, or stale); skip CustomDNS / Blocked.
+	if resp.RType != model.ResponseResolved && resp.RType != model.ResponseCached && resp.RType != model.ResponseStale {
 		return resp, nil
 	}
 
