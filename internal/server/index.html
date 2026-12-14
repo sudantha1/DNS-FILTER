@@ -3,278 +3,1091 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>FluxDNS Dashboard</title>
+<title>FluxDNS</title>
+<script src="https://cdn.jsdelivr.net/npm/d3-geo@3/dist/d3-geo.min.js" defer></script>
+<script src="https://cdn.jsdelivr.net/npm/topojson-client@3/dist/topojson-client.min.js" defer></script>
 <style>
-  :root { --bg:#000; --card:#0d0d0f; --border:#1f1f24; --text:#f4f4f5; --muted:#8e8e93; --accent:#22c55e; --danger:#ef4444; --blue:#3b82f6; }
-  * { box-sizing:border-box; margin:0; padding:0; font-family:system-ui,-apple-system,sans-serif; }
-  body { background:var(--bg); color:var(--text); padding:20px; max-width:1100px; margin:auto; }
-  header { display:flex; justify-content:space-between; align-items:center; margin-bottom:20px; border-bottom:1px solid var(--border); padding-bottom:14px; gap:10px; flex-wrap:wrap; }
-  h1 { font-size:1.3rem; letter-spacing:.5px; }
-  .badge { font-size:.75rem; padding:4px 10px; border-radius:99px; background:#052e16; color:var(--accent); border:1px solid #14532d; }
-  .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(170px,1fr)); gap:12px; margin-bottom:20px; }
-  .card { background:var(--card); border:1px solid var(--border); border-radius:12px; padding:16px; }
-  .kpi-label { font-size:.78rem; color:var(--muted); margin-bottom:6px; }
-  .kpi-val { font-size:1.6rem; font-weight:700; }
-  .tabs { display:flex; gap:8px; margin-bottom:16px; flex-wrap:wrap; }
-  .tab { background:var(--card); border:1px solid var(--border); color:var(--muted); padding:8px 14px; border-radius:8px; cursor:pointer; font-size:.86rem; }
-  .tab.active { color:var(--text); border-color:var(--accent); }
+  :root {
+    --bg:#121417; --surface:#181b20; --surface-2:#1f2329; --border:#2a2f37;
+    --text:#f1f5f9; --muted:#94a3b8; --dim:#64748b;
+    --blue:#2563eb; --blue-l:#3b82f6; --red:#ef4444; --green:#22c55e; --amber:#f59e0b; --teal:#14b8a6;
+  }
+  * { box-sizing:border-box; margin:0; padding:0; font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Inter,sans-serif; }
+  body { background:var(--bg); color:var(--text); min-height:100vh; font-size:14px; line-height:1.45; }
+  a { color:var(--blue-l); text-decoration:none; }
+  a:hover { text-decoration:underline; }
+
+  /* Login Screen */
+  #loginView { display:none; min-height:100vh; align-items:center; justify-content:center; padding:20px; background:radial-gradient(circle at top,#1a2234 0%,var(--bg) 55%); }
+  .login-card { width:100%; max-width:390px; background:var(--surface); border:1px solid var(--border); border-radius:14px; padding:32px 28px; box-shadow:0 20px 50px rgba(0,0,0,.5); }
+  .login-logo { display:flex; align-items:center; justify-content:center; gap:10px; margin-bottom:8px; font-size:1.5rem; font-weight:700; }
+  .login-sub { text-align:center; color:var(--muted); font-size:.86rem; margin-bottom:24px; }
+  .login-err { background:rgba(239,68,68,.12); border:1px solid rgba(239,68,68,.35); color:#fca5a5; padding:9px 12px; border-radius:8px; font-size:.82rem; margin-bottom:14px; display:none; }
+
+  /* Topbar & NextDNS-style Tabs */
+  #appView { display:none; }
+  .topbar { background:var(--surface); border-bottom:1px solid var(--border); position:sticky; top:0; z-index:40; }
+  .topbar-inner { max-width:1120px; margin:auto; padding:14px 20px 0; }
+  .brand-row { display:flex; align-items:center; justify-content:space-between; gap:12px; margin-bottom:12px; flex-wrap:wrap; }
+  .brand-left { display:flex; align-items:center; gap:14px; }
+  .brand { display:flex; align-items:center; gap:8px; font-size:1.2rem; font-weight:700; letter-spacing:-.2px; }
+  .profile-pill { background:var(--surface-2); border:1px solid var(--border); color:var(--text); padding:5px 12px; border-radius:7px; font-size:.82rem; font-weight:500; }
+  .brand-right { display:flex; align-items:center; gap:10px; }
+  .ram-pill { font-size:.76rem; color:var(--green); background:rgba(34,197,94,.1); border:1px solid rgba(34,197,94,.28); padding:4px 10px; border-radius:99px; font-family:monospace; }
+  .user-btn { background:var(--surface-2); border:1px solid var(--border); color:var(--text); padding:6px 12px; border-radius:7px; font-size:.82rem; cursor:pointer; }
+  .user-btn:hover { border-color:var(--blue-l); }
+
+  .nav-tabs { display:flex; gap:4px; overflow-x:auto; scrollbar-width:none; }
+  .nav-tabs::-webkit-scrollbar { display:none; }
+  .nav-tab { background:transparent; border:1px solid transparent; border-bottom:none; color:var(--blue-l); padding:9px 15px; border-radius:8px 8px 0 0; cursor:pointer; font-size:.88rem; font-weight:500; white-space:nowrap; transition:.15s; }
+  .nav-tab:hover { color:#93c5fd; }
+  .nav-tab.active { background:var(--bg); border-color:var(--border); color:var(--text); position:relative; top:1px; }
+
+  /* Main Container */
+  .main { max-width:1120px; margin:24px auto 60px; padding:0 20px; }
   .panel { display:none; }
   .panel.active { display:block; }
-  table { width:100%; border-collapse:collapse; font-size:.84rem; }
-  th,td { text-align:left; padding:10px 8px; border-bottom:1px solid var(--border); }
-  th { color:var(--muted); font-weight:500; }
-  .tag { padding:2px 7px; border-radius:6px; font-size:.74rem; font-weight:600; display:inline-block; }
-  .RESOLVED { background:#172554; color:#60a5fa; }
-  .CACHED,.CUSTOMDNS { background:#052e16; color:#4ade80; }
-  .STALE { background:#042f2e; color:#2dd4bf; }
-  .BLOCKED,.REBIND { background:#450a0a; color:#f87171; }
-  .ERROR { background:#431407; color:#fb923c; }
-  .sub { font-size:.72rem; color:var(--muted); margin-top:2px; }
-  label { display:block; font-size:.82rem; color:var(--muted); margin:12px 0 5px; }
-  input,select,textarea { width:100%; background:#050507; color:var(--text); border:1px solid var(--border); border-radius:8px; padding:9px 10px; font-size:.88rem; }
-  textarea { min-height:105px; font-family:monospace; }
-  .row { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
-  .row3 { display:grid; grid-template-columns:1fr 1fr 1fr; gap:12px; }
-  .btn { margin-top:14px; background:var(--accent); color:#000; border:none; padding:10px 18px; border-radius:8px; font-weight:700; cursor:pointer; font-size:.86rem; }
-  .btn-sec { margin-top:14px; margin-left:8px; background:#18181b; color:var(--text); border:1px solid var(--border); padding:10px 16px; border-radius:8px; font-weight:600; cursor:pointer; font-size:.86rem; }
-  .presets { display:flex; gap:8px; flex-wrap:wrap; margin-top:8px; }
-  .chip { background:#111114; color:#d4d4d8; border:1px solid var(--border); padding:5px 10px; border-radius:99px; font-size:.76rem; cursor:pointer; }
-  .chip:hover { border-color:var(--accent); color:var(--accent); }
-  .status-bar { display:flex; gap:16px; flex-wrap:wrap; padding:10px 12px; background:#050507; border:1px solid var(--border); border-radius:8px; font-size:.8rem; color:var(--muted); margin-bottom:10px; }
-  .status-bar b { color:var(--text); }
-  .toast { margin-left:12px; font-size:.85rem; color:var(--accent); }
-  .hint { font-size:.78rem; color:var(--muted); margin-top:6px; line-height:1.4; }
-  .divider { border:none; border-top:1px solid var(--border); margin:18px 0 6px; }
-  @media(max-width:650px){ .row,.row3 { grid-template-columns:1fr; } }
+
+  /* Cards & Grids */
+  .card { background:var(--surface); border:1px solid var(--border); border-radius:10px; overflow:hidden; margin-bottom:18px; }
+  .card-head { padding:16px 20px; border-bottom:1px solid var(--border); display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; }
+  .card-title { font-size:1.05rem; font-weight:600; }
+  .card-desc { font-size:.83rem; color:var(--muted); margin-top:3px; }
+  .card-body { padding:18px 20px; }
+  .grid2 { display:grid; grid-template-columns:1fr 1fr; gap:18px; margin-bottom:18px; }
+  .grid3 { display:grid; grid-template-columns:repeat(3,1fr); gap:16px; margin-bottom:18px; }
+  .kpi-card { background:var(--surface); border:1px solid var(--border); border-radius:10px; padding:24px 18px; text-align:center; }
+  .kpi-num { font-size:2rem; font-weight:700; letter-spacing:-.5px; }
+  .kpi-sub { font-size:.82rem; color:var(--muted); margin-top:4px; }
+
+  /* List Rows (NextDNS style) */
+  .list-row { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:12px 20px; border-bottom:1px solid var(--border); }
+  .list-row:last-child { border-bottom:none; }
+  .list-row.blocked-row { border-left:3px solid var(--red); padding-left:17px; }
+  .row-left { display:flex; align-items:center; gap:10px; min-width:0; }
+  .row-main { font-weight:500; word-break:break-all; }
+  .row-meta { font-size:.78rem; color:var(--muted); margin-top:2px; }
+  .row-val { color:var(--muted); font-variant-numeric:tabular-nums; font-size:.88rem; white-space:nowrap; }
+  .dom-icon { width:20px; height:20px; border-radius:5px; display:inline-flex; align-items:center; justify-content:center; font-size:.7rem; font-weight:700; flex-shrink:0; background:var(--surface-2); color:#cbd5e1; border:1px solid var(--border); }
+  .icon-btn { background:transparent; border:none; color:var(--muted); cursor:pointer; font-size:1.1rem; padding:4px 8px; border-radius:6px; }
+  .icon-btn:hover { color:var(--red); background:rgba(239,68,68,.1); }
+
+  /* Forms & Buttons */
+  label { display:block; font-size:.8rem; color:var(--muted); margin:12px 0 5px; font-weight:500; }
+  input,select,textarea { width:100%; background:#0e1013; color:var(--text); border:1px solid var(--border); border-radius:8px; padding:9px 12px; font-size:.88rem; outline:none; }
+  input:focus,select:focus,textarea:focus { border-color:var(--blue-l); }
+  textarea { min-height:96px; font-family:ui-monospace,SFMono-Regular,Menlo,monospace; font-size:.83rem; }
+  .btn { background:var(--blue); color:#fff; border:none; padding:9px 16px; border-radius:7px; font-weight:600; font-size:.83rem; cursor:pointer; letter-spacing:.2px; display:inline-flex; align-items:center; gap:6px; }
+  .btn:hover { background:#1d4ed8; }
+  .btn-sec { background:var(--surface-2); color:var(--text); border:1px solid var(--border); padding:8px 14px; border-radius:7px; font-weight:600; font-size:.82rem; cursor:pointer; }
+  .btn-sec:hover { border-color:var(--muted); }
+  .btn-danger { background:rgba(239,68,68,.14); color:#fca5a5; border:1px solid rgba(239,68,68,.3); padding:8px 14px; border-radius:7px; font-weight:600; font-size:.82rem; cursor:pointer; }
+  .btn-olive { background:#84cc16; color:#0f172a; border:none; padding:9px 16px; border-radius:7px; font-weight:700; font-size:.82rem; cursor:pointer; }
+  .btn-sm { padding:5px 11px; font-size:.76rem; }
+  .btn-row { display:flex; gap:10px; flex-wrap:wrap; margin-top:14px; align-items:center; }
+
+  /* Toggle Switch */
+  .switch { position:relative; display:inline-block; width:42px; height:23px; flex-shrink:0; }
+  .switch input { opacity:0; width:0; height:0; }
+  .slider { position:absolute; cursor:pointer; inset:0; background:#334155; border-radius:99px; transition:.2s; }
+  .slider:before { position:absolute; content:""; height:17px; width:17px; left:3px; bottom:3px; background:#fff; border-radius:50%; transition:.2s; }
+  .switch input:checked + .slider { background:var(--blue); }
+  .switch input:checked + .slider:before { transform:translateX(19px); }
+
+  /* Progress Bars */
+  .pbar-bg { height:7px; background:#0e1013; border-radius:99px; overflow:hidden; margin-top:12px; border:1px solid var(--border); }
+  .pbar-fill { height:100%; border-radius:99px; transition:width .4s ease; }
+
+  /* Badges & Tags */
+  .tag { padding:2px 8px; border-radius:5px; font-size:.72rem; font-weight:600; display:inline-block; }
+  .RESOLVED { background:rgba(59,130,246,.16); color:#60a5fa; }
+  .CACHED,.CUSTOMDNS { background:rgba(34,197,94,.16); color:#4ade80; }
+  .STALE { background:rgba(20,184,166,.16); color:#2dd4bf; }
+  .BLOCKED,.REBIND { background:rgba(239,68,68,.18); color:#f87171; }
+  .ERROR { background:rgba(245,158,11,.18); color:#fbbf24; }
+  .proto-badge { font-size:.72rem; padding:2px 6px; border-radius:4px; background:var(--surface-2); color:var(--muted); border:1px solid var(--border); }
+
+  /* Charts & World Map */
+  .chart-wrap { width:100%; overflow:hidden; }
+  .donut-wrap { display:flex; align-items:center; gap:24px; flex-wrap:wrap; justify-content:center; padding:8px 0; }
+  .legend-item { display:flex; align-items:center; gap:8px; font-size:.84rem; margin:6px 0; }
+  .legend-dot { width:9px; height:9px; border-radius:50%; flex-shrink:0; }
+
+  #mapBox { position:relative; width:100%; min-height:360px; display:flex; align-items:center; justify-content:center; }
+  #worldSvg { width:100%; height:auto; max-height:460px; display:block; }
+  #worldSvg path { stroke:#334155; stroke-width:.55; transition:fill .15s; cursor:pointer; }
+  #worldSvg path:hover { stroke:#93c5fd; stroke-width:1.1; }
+  #mapTooltip {
+    position:fixed; pointer-events:none; display:none; z-index:99;
+    background:#1e232a; border:1px solid #3b4452; border-radius:8px;
+    padding:12px 14px; min-width:190px; box-shadow:0 12px 30px rgba(0,0,0,.6);
+  }
+  .tt-country { font-weight:700; font-size:.92rem; margin-bottom:2px; }
+  .tt-count { font-size:.82rem; color:var(--muted); margin-bottom:8px; }
+  .tt-head { font-size:.7rem; font-weight:700; color:var(--blue-l); letter-spacing:.5px; margin-bottom:4px; }
+  .tt-dom { font-size:.78rem; color:#e2e8f0; line-height:1.5; }
+  .country-chips { display:flex; flex-wrap:wrap; gap:8px; margin-top:14px; }
+  .c-chip { background:var(--surface-2); border:1px solid var(--border); padding:5px 10px; border-radius:7px; font-size:.8rem; display:inline-flex; gap:6px; align-items:center; }
+
+  /* Setup Endpoints */
+  .ep-row { display:flex; justify-content:space-between; align-items:center; padding:12px 20px; border-bottom:1px solid var(--border); gap:12px; }
+  .ep-row:last-child { border-bottom:none; }
+  .ep-val { font-family:ui-monospace,monospace; font-size:.86rem; color:#e2e8f0; display:flex; align-items:center; gap:8px; word-break:break-all; }
+  .status-banner { display:flex; align-items:center; gap:12px; padding:16px 20px; background:var(--surface); border:1px solid var(--border); border-radius:10px; margin-bottom:18px; }
+  .dot-ok { width:10px; height:10px; border-radius:50%; background:var(--green); box-shadow:0 0 10px var(--green); flex-shrink:0; }
+
+  /* Modal */
+  .modal-bg { position:fixed; inset:0; background:rgba(0,0,0,.72); display:none; align-items:center; justify-content:center; z-index:80; padding:16px; }
+  .modal-bg.open { display:flex; }
+  .modal { background:var(--surface); border:1px solid var(--border); border-radius:12px; width:100%; max-width:560px; max-height:85vh; display:flex; flex-direction:column; overflow:hidden; box-shadow:0 24px 60px rgba(0,0,0,.65); }
+  .modal-head { padding:16px 20px; border-bottom:1px solid var(--border); display:flex; justify-content:space-between; align-items:center; font-size:1.05rem; font-weight:600; }
+  .modal-body { overflow-y:auto; }
+
+  /* Logs Table */
+  .log-controls { display:flex; gap:10px; flex-wrap:wrap; margin-bottom:14px; align-items:center; }
+  .log-controls input { max-width:300px; }
+  .filter-pill { background:var(--surface-2); border:1px solid var(--border); color:var(--muted); padding:6px 12px; border-radius:7px; cursor:pointer; font-size:.8rem; font-weight:500; }
+  .filter-pill.active { background:var(--blue); border-color:var(--blue); color:#fff; }
+  table { width:100%; border-collapse:collapse; font-size:.83rem; }
+  th,td { text-align:left; padding:10px 12px; border-bottom:1px solid var(--border); }
+  th { color:var(--muted); font-weight:500; background:var(--surface-2); }
+
+  /* Day Chips */
+  .day-chips { display:flex; gap:6px; flex-wrap:wrap; margin-top:6px; }
+  .day-chip { padding:6px 11px; border-radius:7px; border:1px solid var(--border); background:#0e1013; color:var(--muted); cursor:pointer; font-size:.8rem; font-weight:600; }
+  .day-chip.on { background:var(--blue); border-color:var(--blue); color:#fff; }
+
+  /* Toast */
+  #toast { position:fixed; bottom:22px; right:22px; background:#1e293b; color:#f8fafc; border:1px solid var(--blue-l); padding:11px 18px; border-radius:9px; font-size:.85rem; font-weight:500; display:none; z-index:100; box-shadow:0 10px 30px rgba(0,0,0,.5); }
+
+  @media(max-width:780px){
+    .grid2,.grid3 { grid-template-columns:1fr; }
+    .topbar-inner { padding:12px 14px 0; }
+    .main { padding:0 14px; }
+  }
 </style>
 </head>
 <body>
-<header>
-  <h1>FluxDNS</h1>
-  <span class="badge" id="ramBadge">RAM: -- MB</span>
-</header>
 
-<div class="grid">
-  <div class="card"><div class="kpi-label">Total Queries</div><div class="kpi-val" id="kTotal">0</div></div>
-  <div class="card"><div class="kpi-label">Blocked</div><div class="kpi-val" style="color:var(--danger)" id="kBlocked">0</div></div>
-  <div class="card"><div class="kpi-label">Cached / Stale</div><div class="kpi-val" style="color:var(--accent)" id="kCached">0</div></div>
-  <div class="card"><div class="kpi-label">Deny Rules</div><div class="kpi-val" style="color:var(--blue)" id="kRules">0</div></div>
+<!-- ==================== LOGIN VIEW ==================== -->
+<div id="loginView">
+  <div class="login-card">
+    <div class="login-logo">
+      <svg width="28" height="28" viewBox="0 0 24 24" fill="none"><path d="M12 2L4 5v6.09c0 5.05 3.41 9.76 8 10.91 4.59-1.15 8-5.86 8-10.91V5l-8-3z" fill="#2563eb"/></svg>
+      <span>FluxDNS</span>
+    </div>
+    <p class="login-sub">Sign in to manage your private DNS filter</p>
+    <div id="loginErr" class="login-err"></div>
+    <form onsubmit="doLogin(event)">
+      <label>Username</label>
+      <input id="lUser" autocomplete="username" value="admin" required>
+      <label>Password</label>
+      <input id="lPass" type="password" autocomplete="current-password" placeholder="Enter password" required>
+      <button type="submit" class="btn" style="width:100%;justify-content:center;margin-top:18px;padding:11px">Sign In</button>
+    </form>
+  </div>
 </div>
 
-<div class="tabs">
-  <button class="tab active" onclick="showTab('logs',this)">Live Queries</button>
-  <button class="tab" onclick="showTab('blocking',this)">Blocking &amp; Lists</button>
-  <button class="tab" onclick="showTab('settings',this)">Upstreams, ECS &amp; Cache</button>
-  <button class="tab" onclick="showTab('security',this)">Security &amp; Custom DNS</button>
-  <button class="tab" onclick="showTab('tls',this)">Android Private DNS (DoT)</button>
-</div>
-
-<div id="logs" class="panel active card" style="overflow-x:auto">
-  <table>
-    <thead><tr><th>Time</th><th>Client</th><th>Proto</th><th>Domain</th><th>Type</th><th>Status</th><th>Latency</th></tr></thead>
-    <tbody id="logBody"></tbody>
-  </table>
-</div>
-
-<div id="blocking" class="panel card">
-  <div class="status-bar" id="blockStatusBar">Loading blocklist status...</div>
-  <div class="row3">
-    <div>
-      <label>Ad &amp; Tracker Blocking</label>
-      <select id="fBlockEnabled">
-        <option value="true">Enabled</option>
-        <option value="false">Paused / Disabled</option>
-      </select>
-    </div>
-    <div>
-      <label>Block Response Mode</label>
-      <select id="fBlockType">
-        <option value="zeroip">ZeroIP (0.0.0.0 / ::)</option>
-        <option value="nxdomain">NXDOMAIN</option>
-        <option value="refused">REFUSED</option>
-      </select>
-    </div>
-    <div>
-      <label>Block TTL (sec)</label>
-      <input type="number" id="fBlockTTL" min="1" max="86400">
-    </div>
-  </div>
-
-  <label>Denylists (URLs, plain domains, *.wildcards, or ||abp^ — one per line)</label>
-  <div class="presets">
-    <button class="chip" onclick="addPreset('https://cdn.jsdelivr.net/gh/hagezi/dns-blocklists@latest/wildcard/light-onlydomains.txt')">+ HaGeZi Light (~75k)</button>
-    <button class="chip" onclick="addPreset('https://cdn.jsdelivr.net/gh/hagezi/dns-blocklists@latest/wildcard/pro-onlydomains.txt')">+ HaGeZi Pro (~230k)</button>
-    <button class="chip" onclick="addPreset('https://small.oisd.nl/domainswild2')">+ OISD Small</button>
-    <button class="chip" onclick="addPreset('https://raw.githubusercontent.com/StevenBlack/hosts/master/hosts')">+ StevenBlack Hosts</button>
-  </div>
-  <textarea id="fDenylists"></textarea>
-
-  <label>Allowlists / Whitelist (overrides Denylists &amp; CNAME blocks — one per line)</label>
-  <textarea id="fAllowlists"></textarea>
-
-  <button class="btn" onclick="saveConfig()">Save &amp; Apply Live</button>
-  <button class="btn-sec" onclick="refreshLists()">Refresh Lists Now</button>
-  <span class="toast" id="toastB"></span>
-</div>
-
-<div id="settings" class="panel card">
-  <div class="status-bar" id="cacheStatusBar">Loading cache status...</div>
-  <div class="row">
-    <div>
-      <label>Upstream Strategy</label>
-      <select id="fStrategy">
-        <option value="parallel_best">parallel_best (Race 2 Fastest)</option>
-        <option value="random">random (Single + Fallback)</option>
-      </select>
-    </div>
-    <div>
-      <label>Upstream Timeout (sec)</label>
-      <input type="number" id="fTimeout" min="1" max="30">
-    </div>
-  </div>
-  <label>Upstream DNS Servers (Use Google / Quad9-ECS for EDNS Client Subnet CDN routing)</label>
-  <div class="presets">
-    <button class="chip" onclick="setECSUpstreams()">Use ECS-Fast Preset (Google DoH + Quad9 ECS + 8.8.8.8)</button>
-  </div>
-  <textarea id="fUpstreams"></textarea>
-
-  <hr class="divider">
-  <div class="row3">
-    <div>
-      <label>EDNS Client Subnet (ECS)</label>
-      <select id="fECSEnabled">
-        <option value="true">Enabled (Nearest CDN)</option>
-        <option value="false">Disabled</option>
-      </select>
-    </div>
-    <div>
-      <label>ECS Prefix Mask (IPv4 / IPv6)</label>
-      <div style="display:flex;gap:6px">
-        <input type="number" id="fECSv4" min="8" max="32" placeholder="24">
-        <input type="number" id="fECSv6" min="24" max="128" placeholder="56">
+<!-- ==================== MAIN APP VIEW ==================== -->
+<div id="appView">
+  <div class="topbar">
+    <div class="topbar-inner">
+      <div class="brand-row">
+        <div class="brand-left">
+          <div class="brand">
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none"><path d="M12 2L4 5v6.09c0 5.05 3.41 9.76 8 10.91 4.59-1.15 8-5.86 8-10.91V5l-8-3z" fill="#2563eb"/></svg>
+            <span>FluxDNS</span>
+          </div>
+          <span class="profile-pill" id="profilePill">Private DNS Engine</span>
+        </div>
+        <div class="brand-right">
+          <span class="ram-pill" id="ramBadge">RAM: -- MB</span>
+          <button class="user-btn" id="logoutBtn" style="display:none" onclick="doLogout()">Logout</button>
+        </div>
       </div>
-    </div>
-    <div>
-      <label>Custom ECS IP Override (Optional)</label>
-      <input id="fECSCustom" placeholder="Auto (uses client IP)">
-    </div>
-  </div>
-  <p class="hint">Auto ECS sends your phone's anonymized /24 subnet so YouTube/Google/CDNs route to your nearest local edge server instead of the VPS region.</p>
-
-  <hr class="divider">
-  <div class="row3">
-    <div>
-      <label>DNS Cache</label>
-      <select id="fCache">
-        <option value="true">Enabled</option>
-        <option value="false">Disabled</option>
-      </select>
-    </div>
-    <div>
-      <label>Serve-Stale (RFC 8767)</label>
-      <select id="fServeStale">
-        <option value="true">Enabled (Instant 0ms + BG Refresh)</option>
-        <option value="false">Disabled</option>
-      </select>
-    </div>
-    <div>
-      <label>Background Prefetching</label>
-      <select id="fPrefetch">
-        <option value="true">Enabled (Proactive Reload)</option>
-        <option value="false">Disabled</option>
-      </select>
-    </div>
-  </div>
-  <div class="row3">
-    <div><label>Max Cache Items</label><input type="number" id="fMaxItems" min="100" max="500000"></div>
-    <div><label>Min Cache TTL (sec)</label><input type="number" id="fMinTTL" min="0" max="86400"></div>
-    <div><label>Max Cache TTL (sec)</label><input type="number" id="fMaxTTL" min="60" max="86400"></div>
-  </div>
-
-  <button class="btn" onclick="saveConfig()">Save &amp; Apply Live</button>
-  <button class="btn-sec" onclick="flushCache()">Flush DNS Cache</button>
-  <span class="toast" id="toast1"></span>
-</div>
-
-<div id="security" class="panel card">
-  <div class="row3">
-    <div>
-      <label>DNS Rebinding Protection</label>
-      <select id="fRebind">
-        <option value="true">Enabled</option>
-        <option value="false">Disabled</option>
-      </select>
-    </div>
-    <div>
-      <label>Rate Limiting (Flood Guard)</label>
-      <select id="fRL">
-        <option value="true">Enabled</option>
-        <option value="false">Disabled</option>
-      </select>
-    </div>
-    <div>
-      <label>Rate Limit (QPS / Burst)</label>
-      <div style="display:flex;gap:6px">
-        <input type="number" id="fRLQPS" min="1" max="10000" placeholder="50">
-        <input type="number" id="fRLBurst" min="1" max="20000" placeholder="100">
+      <div class="nav-tabs">
+        <button class="nav-tab" data-tab="setup" onclick="switchTab('setup')">Setup</button>
+        <button class="nav-tab" data-tab="security" onclick="switchTab('security')">Security</button>
+        <button class="nav-tab" data-tab="privacy" onclick="switchTab('privacy')">Privacy</button>
+        <button class="nav-tab" data-tab="parental" onclick="switchTab('parental')">Parental Control</button>
+        <button class="nav-tab" data-tab="denylist" onclick="switchTab('denylist')">Denylist</button>
+        <button class="nav-tab" data-tab="allowlist" onclick="switchTab('allowlist')">Allowlist</button>
+        <button class="nav-tab active" data-tab="analytics" onclick="switchTab('analytics')">Analytics</button>
+        <button class="nav-tab" data-tab="logs" onclick="switchTab('logs')">Logs</button>
+        <button class="nav-tab" data-tab="settings" onclick="switchTab('settings')">Settings</button>
       </div>
     </div>
   </div>
 
-  <label>Custom DNS Records (domain=IP, one per line — e.g. router.home=192.168.1.1)</label>
-  <textarea id="fCustomDNS" placeholder="router.home=192.168.1.1&#10;myserver.local=10.0.0.5"></textarea>
+  <div class="main">
 
-  <div class="row">
-    <div><label>Dashboard Admin Username</label><input id="fAuthUser" placeholder="admin"></div>
-    <div><label>Dashboard Admin Password (leave empty to disable login)</label><input type="password" id="fAuthPass" placeholder="Set strong password"></div>
+    <!-- ==================== 1. SETUP TAB ==================== -->
+    <div id="tab-setup" class="panel">
+      <div class="status-banner">
+        <div class="dot-ok"></div>
+        <div>
+          <div style="font-weight:600">FluxDNS is running and filtering queries</div>
+          <div style="font-size:.82rem;color:var(--muted)" id="setupBannerSub">Ultra-low latency DNS-over-TLS (DoT), DNS-over-HTTPS (DoH) and UDP/TCP active.</div>
+        </div>
+      </div>
+
+      <div class="grid2">
+        <div class="card">
+          <div class="card-head">
+            <div><div class="card-title">Endpoints</div><div class="card-desc">Configure your phone, browser, or router with these endpoints.</div></div>
+          </div>
+          <div class="ep-row"><span style="color:var(--muted)">DNS-over-TLS (Android Private DNS)</span><div class="ep-val"><span id="epDoT">Not configured</span><button class="btn-sec btn-sm" onclick="copyText('epDoT')">Copy</button></div></div>
+          <div class="ep-row"><span style="color:var(--muted)">DNS-over-HTTPS (DoH)</span><div class="ep-val"><span id="epDoH">--</span><button class="btn-sec btn-sm" onclick="copyText('epDoH')">Copy</button></div></div>
+          <div class="ep-row"><span style="color:var(--muted)">DNS Server (UDP/TCP)</span><div class="ep-val"><span id="epDNS">--</span><button class="btn-sec btn-sm" onclick="copyText('epDNS')">Copy</button></div></div>
+          <div class="ep-row"><span style="color:var(--muted)">Your Current IP</span><div class="ep-val" id="epClientIP">--</div></div>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <div><div class="card-title">Android Private DNS (DoT / TLS)</div><div class="card-desc">Auto-TLS via Let's Encrypt on Port 80 &amp; DoT on Port 853.</div></div>
+          </div>
+          <div class="card-body">
+            <label style="margin-top:0">TLS Mode</label>
+            <select id="fTlsMode">
+              <option value="none">Disabled (UDP/TCP Only)</option>
+              <option value="autocert">Built-in Let's Encrypt (Auto-TLS via Port 80)</option>
+              <option value="files">Certificate Files (Certbot / acme.sh)</option>
+            </select>
+            <label>Private DNS Hostname</label>
+            <input id="fTlsDomain" placeholder="new-test-dns.duckdns.org">
+            <div class="grid2" style="margin:0;gap:10px">
+              <div><label>Cert File (files mode)</label><input id="fCertFile" placeholder="/etc/letsencrypt/live/.../fullchain.pem"></div>
+              <div><label>Key File (files mode)</label><input id="fKeyFile" placeholder="/etc/letsencrypt/live/.../privkey.pem"></div>
+            </div>
+            <div class="btn-row">
+              <button class="btn" onclick="saveConfig()">Save TLS Settings</button>
+              <span style="font-size:.78rem;color:var(--muted)">Restart FluxDNS after changing TLS mode.</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><div><div class="card-title">Setup Guide</div><div class="card-desc">Quick instructions for your devices.</div></div></div>
+        <div class="list-row">
+          <div><div class="row-main">Android 9+ (Private DNS)</div><div class="row-meta">Settings &rarr; Network &amp; internet &rarr; Private DNS &rarr; Private DNS provider hostname &rarr; enter your DoT hostname (e.g. <code id="guideHost">dns.yourdomain.com</code>). Tip: Use <code>phone.dns.yourdomain.com</code> to identify devices in Analytics.</div></div>
+        </div>
+        <div class="list-row">
+          <div><div class="row-main">Chrome / Edge / Brave (Secure DNS)</div><div class="row-meta">Settings &rarr; Privacy &amp; security &rarr; Security &rarr; Use secure DNS &rarr; Custom &rarr; paste your DNS-over-HTTPS URL.</div></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ==================== 2. SECURITY TAB ==================== -->
+    <div id="tab-security" class="panel">
+      <div class="card">
+        <div class="card-head"><div><div class="card-title">Threat Protection</div><div class="card-desc">Block malware, phishing, ransomware, and malicious domains.</div></div></div>
+        <div class="list-row">
+          <div><div class="row-main">Threat Intelligence Feeds (HaGeZi TIF Mini)</div><div class="row-meta">Blocks malware, cryptojacking, scam, and C2 domains in real time.</div></div>
+          <label class="switch"><input type="checkbox" id="tThreatTIF" onchange="toggleThreatList('https://cdn.jsdelivr.net/gh/hagezi/dns-blocklists@latest/wildcard/tif.mini-onlydomains.txt', this.checked)"><span class="slider"></span></label>
+        </div>
+        <div class="list-row">
+          <div><div class="row-main">Phishing Army Protection</div><div class="row-meta">Blocks active phishing websites targeting passwords and banking logins.</div></div>
+          <label class="switch"><input type="checkbox" id="tThreatPhish" onchange="toggleThreatList('https://phishing.army/download/phishing_army_blocklist.txt', this.checked)"><span class="slider"></span></label>
+        </div>
+        <div class="list-row">
+          <div><div class="row-main">DNS Rebinding Protection</div><div class="row-meta">Prevents attackers from taking control of your local router/devices via public domains resolving to private IPs (192.168.x.x / 127.0.0.1).</div></div>
+          <label class="switch"><input type="checkbox" id="fRebind" onchange="saveConfig()"><span class="slider"></span></label>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><div><div class="card-title">Flood &amp; Abuse Protection (Rate Limiting)</div><div class="card-desc">Bounded token-bucket guard to protect your 1GB RAM VPS against UDP floods.</div></div></div>
+        <div class="list-row">
+          <div><div class="row-main">Enable Per-Client Rate Limiting</div><div class="row-meta">Silently drops abusive clients exceeding the QPS/Burst limit.</div></div>
+          <label class="switch"><input type="checkbox" id="fRL" onchange="saveConfig()"><span class="slider"></span></label>
+        </div>
+        <div class="card-body">
+          <div class="grid2" style="margin-bottom:0">
+            <div><label style="margin-top:0">Queries Per Second (QPS)</label><input type="number" id="fRLQPS" min="1" max="10000"></div>
+            <div><label style="margin-top:0">Burst Allowance</label><input type="number" id="fRLBurst" min="1" max="20000"></div>
+          </div>
+          <div class="btn-row"><button class="btn" onclick="saveConfig()">Save Security Settings</button></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ==================== 3. PRIVACY TAB ==================== -->
+    <div id="tab-privacy" class="panel">
+      <div class="card">
+        <div class="card-head">
+          <div><div class="card-title">Blocklists</div><div class="card-desc">Block ads &amp; trackers using popular community blocklists — automatically refreshed.</div></div>
+          <div style="display:flex;gap:8px;align-items:center">
+            <span style="font-size:.8rem;color:var(--muted)" id="privRefreshInfo"></span>
+            <button class="btn-sec btn-sm" onclick="refreshLists()">Refresh Now</button>
+          </div>
+        </div>
+        <div id="activeBlocklists"></div>
+        <div class="card-body" style="border-top:1px solid var(--border)">
+          <button class="btn" onclick="openModal('modalBlocklist')">ADD A BLOCKLIST</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><div><div class="card-title">Blocking Behavior</div><div class="card-desc">Control how blocked DNS queries respond to clients.</div></div></div>
+        <div class="list-row">
+          <div><div class="row-main">Enable Ad &amp; Tracker Blocking</div><div class="row-meta">Temporarily pause or resume all blocklists without removing them.</div></div>
+          <label class="switch"><input type="checkbox" id="fBlockEnabled" onchange="saveConfig()"><span class="slider"></span></label>
+        </div>
+        <div class="card-body">
+          <div class="grid2" style="margin-bottom:0">
+            <div>
+              <label style="margin-top:0">Block Response Mode</label>
+              <select id="fBlockType">
+                <option value="zeroip">ZeroIP (0.0.0.0 / ::) — Fastest</option>
+                <option value="nxdomain">NXDOMAIN</option>
+                <option value="refused">REFUSED</option>
+              </select>
+            </div>
+            <div><label style="margin-top:0">Block Response TTL (sec)</label><input type="number" id="fBlockTTL" min="1" max="86400"></div>
+          </div>
+          <div class="btn-row"><button class="btn" onclick="saveConfig()">Save Changes</button></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ==================== 4. PARENTAL CONTROL TAB ==================== -->
+    <div id="tab-parental" class="panel">
+      <div class="card">
+        <div class="card-head"><div><div class="card-title">Websites, Apps &amp; Games</div><div class="card-desc">Restrict access to specific websites, apps and games.</div></div></div>
+        <div id="activeAppsList"></div>
+        <div class="card-body" style="border-top:1px solid var(--border)">
+          <button class="btn" onclick="openModal('modalApps')">ADD A WEBSITE, APP OR GAME</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><div><div class="card-title">Categories</div><div class="card-desc">Restrict access to specific categories of websites and apps.</div></div></div>
+        <div id="activeCatsList"></div>
+        <div class="card-body" style="border-top:1px solid var(--border)">
+          <button class="btn" onclick="openModal('modalCats')">ADD A CATEGORY</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <div><div class="card-title">Recreation Time</div><div class="card-desc">Set a daily period during which blocked apps &amp; categories above are temporarily allowed.</div></div>
+          <label class="switch"><input type="checkbox" id="fRecEnabled" onchange="saveConfig()"><span class="slider"></span></label>
+        </div>
+        <div class="card-body">
+          <div class="grid2" style="margin-bottom:10px">
+            <div><label style="margin-top:0">Allow From</label><input type="time" id="fRecStart" value="18:00"></div>
+            <div><label style="margin-top:0">Allow Until</label><input type="time" id="fRecEnd" value="20:00"></div>
+          </div>
+          <label>Active Days</label>
+          <div class="day-chips" id="recDays"></div>
+          <div class="btn-row"><button class="btn-olive" onclick="saveConfig()">SAVE RECREATION TIME</button></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="list-row" style="padding:18px 20px">
+          <div><div class="row-main" style="font-size:1rem">SafeSearch</div><div class="row-meta">Filter explicit results on Google, Bing, DuckDuckGo, and YouTube Restricted Mode.</div></div>
+          <label class="switch"><input type="checkbox" id="fSafeSearch" onchange="saveConfig()"><span class="slider"></span></label>
+        </div>
+      </div>
+    </div>
+
+    <!-- ==================== 5. DENYLIST TAB ==================== -->
+    <div id="tab-denylist" class="panel">
+      <div class="card">
+        <div class="card-head"><div><div class="card-title">Denylist</div><div class="card-desc">Manually block specific domains and all their subdomains (e.g. ads.example.com).</div></div></div>
+        <div class="card-body" style="border-bottom:1px solid var(--border)">
+          <div style="display:flex;gap:10px">
+            <input id="denyInput" placeholder="Add a domain to block (e.g. tracker.example.com)" onkeydown="if(event.key==='Enter')addManualDomain('deny')">
+            <button class="btn" onclick="addManualDomain('deny')">Add</button>
+          </div>
+        </div>
+        <div id="manualDenyList"></div>
+      </div>
+    </div>
+
+    <!-- ==================== 6. ALLOWLIST TAB ==================== -->
+    <div id="tab-allowlist" class="panel">
+      <div class="card">
+        <div class="card-head"><div><div class="card-title">Allowlist</div><div class="card-desc">Domains here will never be blocked, overriding all Blocklists, CNAME checks, and Parental Controls.</div></div></div>
+        <div class="card-body" style="border-bottom:1px solid var(--border)">
+          <div style="display:flex;gap:10px">
+            <input id="allowInput" placeholder="Add a domain to allow (e.g. google.com)" onkeydown="if(event.key==='Enter')addManualDomain('allow')">
+            <button class="btn" onclick="addManualDomain('allow')">Add</button>
+          </div>
+        </div>
+        <div id="manualAllowList"></div>
+      </div>
+    </div>
+
+    <!-- ==================== 7. ANALYTICS TAB ==================== -->
+    <div id="tab-analytics" class="panel">
+      <div class="grid3">
+        <div class="kpi-card"><div class="kpi-num" id="aTotal">0</div><div class="kpi-sub">queries</div></div>
+        <div class="kpi-card"><div class="kpi-num" style="color:var(--red)" id="aBlocked">0</div><div class="kpi-sub">blocked queries</div></div>
+        <div class="kpi-card"><div class="kpi-num" style="color:#94a3b8" id="aPct">0.0%</div><div class="kpi-sub">of queries blocked</div></div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <div><div class="card-title">Queries</div><div class="card-desc">Evolution of queries over the last 30 minutes (Blue: Total, Red: Blocked).</div></div>
+        </div>
+        <div class="card-body" style="padding:12px 18px 8px">
+          <div class="chart-wrap" id="timelineChart"></div>
+        </div>
+      </div>
+
+      <div class="grid2">
+        <div class="card">
+          <div class="card-head"><div><div class="card-title">Resolved Domains</div><div class="card-desc">Domains resolved without being blocked.</div></div></div>
+          <div id="aResolvedList"></div>
+        </div>
+        <div class="card">
+          <div class="card-head"><div><div class="card-title">Blocked Domains</div><div class="card-desc">Domains blocked by Security, Privacy, or Parental Control.</div></div></div>
+          <div id="aBlockedList"></div>
+        </div>
+      </div>
+
+      <div class="grid2">
+        <div class="card">
+          <div class="card-head"><div><div class="card-title">Reasons for Blocking</div><div class="card-desc">Blocklists and rules that blocked the most queries.</div></div></div>
+          <div id="aReasonsList"></div>
+        </div>
+        <div class="card">
+          <div class="card-head"><div><div class="card-title">Devices</div><div class="card-desc">Devices identified via DoT hostname (e.g. phone.domain.com).</div></div></div>
+          <div id="aDevicesList"></div>
+        </div>
+      </div>
+
+      <div class="grid2">
+        <div class="card">
+          <div class="card-head"><div><div class="card-title">IPs</div><div class="card-desc">IP addresses making the queries (with ISP &amp; location).</div></div></div>
+          <div id="aIPsList"></div>
+        </div>
+        <div class="card">
+          <div class="card-head"><div><div class="card-title">Root Domains</div><div class="card-desc">Aggregate of all queries made for root domains &amp; subdomains.</div></div></div>
+          <div id="aRootsList"></div>
+        </div>
+      </div>
+
+      <div class="grid2">
+        <div class="card">
+          <div class="card-head"><div><div class="card-title">GAFAM Dominance</div><div class="card-desc">Share of queries going to Google, Meta, Amazon, Apple, and Microsoft.</div></div></div>
+          <div class="card-body"><div class="donut-wrap" id="gafamBox"></div></div>
+        </div>
+        <div>
+          <div class="card">
+            <div class="card-body">
+              <div class="card-title">Encrypted DNS</div>
+              <div class="card-desc">Percentage of queries using DNS-over-TLS (DoT) or DNS-over-HTTPS (DoH).</div>
+              <div class="pbar-bg"><div class="pbar-fill" id="barEnc" style="width:0%;background:var(--green)"></div></div>
+              <div style="margin-top:6px;font-weight:600;color:var(--green)" id="txtEnc">0%</div>
+            </div>
+          </div>
+          <div class="card">
+            <div class="card-body">
+              <div class="card-title">Cache &amp; Serve-Stale Efficiency</div>
+              <div class="card-desc">Percentage of queries answered instantly (~0.0 ms) from RAM cache.</div>
+              <div class="pbar-bg"><div class="pbar-fill" id="barCache" style="width:0%;background:var(--blue-l)"></div></div>
+              <div style="margin-top:6px;font-weight:600;color:var(--blue-l)" id="txtCache">0%</div>
+            </div>
+          </div>
+          <div class="card">
+            <div class="card-body">
+              <div class="card-title">DNSSEC</div>
+              <div class="card-desc">Percentage of upstream responses validated with DNSSEC (AD flag).</div>
+              <div class="pbar-bg"><div class="pbar-fill" id="barDNSSEC" style="width:0%;background:var(--teal)"></div></div>
+              <div style="margin-top:6px;font-weight:600;color:var(--teal)" id="txtDNSSEC">0%</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><div><div class="card-title">Traffic Destination</div><div class="card-desc">Estimated destination countries based on resolved DNS answers (hover over any highlighted country).</div></div></div>
+        <div class="card-body">
+          <div id="mapBox"><div style="color:var(--muted)">Loading world map...</div></div>
+          <div class="country-chips" id="destChips"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ==================== 8. LOGS TAB ==================== -->
+    <div id="tab-logs" class="panel">
+      <div class="log-controls">
+        <input id="logSearch" placeholder="Search domains, IPs, or reasons..." oninput="renderLogs()">
+        <button class="filter-pill active" data-lf="ALL" onclick="setLogFilter('ALL',this)">All</button>
+        <button class="filter-pill" data-lf="BLOCKED" onclick="setLogFilter('BLOCKED',this)">Blocked</button>
+        <button class="filter-pill" data-lf="CACHED" onclick="setLogFilter('CACHED',this)">Cached</button>
+        <button class="filter-pill" data-lf="RESOLVED" onclick="setLogFilter('RESOLVED',this)">Resolved</button>
+        <button class="btn-sec btn-sm" id="pauseLogBtn" onclick="toggleLogPause()">Pause Live</button>
+      </div>
+      <div class="card" style="overflow-x:auto">
+        <table>
+          <thead><tr><th>Time</th><th>Domain</th><th>Type</th><th>Status</th><th>Client / Proto</th><th>Latency</th><th>Action</th></tr></thead>
+          <tbody id="logBody"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- ==================== 9. SETTINGS TAB ==================== -->
+    <div id="tab-settings" class="panel">
+      <div class="card">
+        <div class="card-head">
+          <div><div class="card-title">Upstreams &amp; EDNS Client Subnet (ECS)</div><div class="card-desc">Configure fast upstream resolvers and nearest-CDN routing.</div></div>
+          <button class="btn-sec btn-sm" onclick="setECSUpstreams()">Use ECS-Fast Preset</button>
+        </div>
+        <div class="card-body">
+          <div class="grid2" style="margin-bottom:0">
+            <div>
+              <label style="margin-top:0">Upstream Strategy</label>
+              <select id="fStrategy">
+                <option value="parallel_best">parallel_best (Race 2 Fastest)</option>
+                <option value="random">random (Single + Fallback)</option>
+              </select>
+            </div>
+            <div><label style="margin-top:0">Upstream Timeout (sec)</label><input type="number" id="fTimeout" min="1" max="30"></div>
+          </div>
+          <label>Upstream DNS Servers (one per line: https://..., tls://..., IP:53)</label>
+          <textarea id="fUpstreams"></textarea>
+
+          <div class="grid3" style="margin-top:10px;margin-bottom:0">
+            <div>
+              <label>EDNS Client Subnet (ECS)</label>
+              <select id="fECSEnabled"><option value="true">Enabled (Nearest CDN)</option><option value="false">Disabled</option></select>
+            </div>
+            <div>
+              <label>ECS Mask (IPv4 / IPv6)</label>
+              <div style="display:flex;gap:6px"><input type="number" id="fECSv4" min="8" max="32"><input type="number" id="fECSv6" min="24" max="128"></div>
+            </div>
+            <div><label>Custom ECS IP Override</label><input id="fECSCustom" placeholder="Auto (client IP)"></div>
+          </div>
+          <div class="btn-row"><button class="btn" onclick="saveConfig()">Save &amp; Apply Live</button></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <div><div class="card-title">DNS Cache &amp; Performance</div><div class="card-desc" id="cacheStatusLine">Sharded wire-byte cache + Serve-Stale (RFC 8767) + Prefetching.</div></div>
+          <button class="btn-sec btn-sm" onclick="flushCache()">Flush Cache</button>
+        </div>
+        <div class="card-body">
+          <div class="grid3" style="margin-bottom:0">
+            <div><label style="margin-top:0">DNS Cache</label><select id="fCache"><option value="true">Enabled</option><option value="false">Disabled</option></select></div>
+            <div><label style="margin-top:0">Serve-Stale (0ms)</label><select id="fServeStale"><option value="true">Enabled</option><option value="false">Disabled</option></select></div>
+            <div><label style="margin-top:0">Background Prefetch</label><select id="fPrefetch"><option value="true">Enabled</option><option value="false">Disabled</option></select></div>
+          </div>
+          <div class="grid3" style="margin-bottom:0">
+            <div><label>Max Cache Items</label><input type="number" id="fMaxItems" min="100" max="500000"></div>
+            <div><label>Min TTL (sec)</label><input type="number" id="fMinTTL" min="0" max="86400"></div>
+            <div><label>Max TTL (sec)</label><input type="number" id="fMaxTTL" min="60" max="86400"></div>
+          </div>
+          <div class="btn-row"><button class="btn" onclick="saveConfig()">Save Cache Settings</button></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><div><div class="card-title">Custom DNS Rewrites</div><div class="card-desc">Map custom local hostnames to IPs (domain=IP, one per line).</div></div></div>
+        <div class="card-body">
+          <textarea id="fCustomDNS" placeholder="router.home=192.168.1.1&#10;nas.local=10.0.0.10"></textarea>
+          <div class="btn-row"><button class="btn" onclick="saveConfig()">Save Rewrites</button></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><div><div class="card-title">Dashboard Login &amp; Data Management</div><div class="card-desc">Protect this Web UI with a Login Page. Leave password empty to disable login.</div></div></div>
+        <div class="card-body">
+          <div class="grid2" style="margin-bottom:0">
+            <div><label style="margin-top:0">Admin Username</label><input id="fAuthUser" placeholder="admin"></div>
+            <div><label style="margin-top:0">Admin Password</label><input type="password" id="fAuthPass" placeholder="Set strong password"></div>
+          </div>
+          <div class="btn-row">
+            <button class="btn" onclick="saveConfig()">Save Login Settings</button>
+            <button class="btn-danger" onclick="resetAnalytics()">Clear Analytics &amp; Logs</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
   </div>
-
-  <button class="btn" onclick="saveConfig()">Save &amp; Apply Live</button>
-  <span class="toast" id="toastS"></span>
 </div>
 
-<div id="tls" class="panel card">
-  <p class="hint">Android Private DNS uses <b>DNS-over-TLS (DoT)</b> on <b>TCP Port 853</b> and requires a valid public TLS certificate (self-signed certificates are rejected by Android).</p>
-  <div class="row">
-    <div>
-      <label>TLS Mode</label>
-      <select id="fTlsMode">
-        <option value="none">Disabled (UDP/TCP Only)</option>
-        <option value="autocert">Built-in Let's Encrypt (Auto-TLS via Port 80)</option>
-        <option value="files">Certificate Files (Certbot / acme.sh)</option>
-      </select>
-    </div>
-    <div>
-      <label>Private DNS Hostname (Android Private DNS Name)</label>
-      <input id="fTlsDomain" placeholder="dns.yourdomain.com">
+<!-- ==================== MODALS ==================== -->
+<div class="modal-bg" id="modalBlocklist" onclick="if(event.target===this)closeModal('modalBlocklist')">
+  <div class="modal">
+    <div class="modal-head"><span>Add a Blocklist</span><button class="icon-btn" onclick="closeModal('modalBlocklist')">&times;</button></div>
+    <div class="modal-body">
+      <div id="catalogBlocklists"></div>
+      <div class="card-body" style="border-top:1px solid var(--border)">
+        <label style="margin-top:0">Or Add Custom Blocklist URL</label>
+        <div style="display:flex;gap:8px">
+          <input id="customListURL" placeholder="https://example.com/blocklist.txt">
+          <button class="btn" onclick="addCustomBlocklist()">Add</button>
+        </div>
+      </div>
     </div>
   </div>
-  <div class="row">
-    <div><label>Cert File Path (for files mode)</label><input id="fCertFile" placeholder="/etc/letsencrypt/live/.../fullchain.pem"></div>
-    <div><label>Key File Path (for files mode)</label><input id="fKeyFile" placeholder="/etc/letsencrypt/live/.../privkey.pem"></div>
-  </div>
-  <p class="hint">Note: Changing TLS mode saves to state.json and activates on next restart; all other settings apply live immediately.</p>
-  <button class="btn" onclick="saveConfig()">Save TLS Settings</button>
-  <span class="toast" id="toast2"></span>
 </div>
+
+<div class="modal-bg" id="modalApps" onclick="if(event.target===this)closeModal('modalApps')">
+  <div class="modal">
+    <div class="modal-head"><span>Add a website, app or game</span><button class="icon-btn" onclick="closeModal('modalApps')">&times;</button></div>
+    <div class="modal-body" id="catalogApps"></div>
+  </div>
+</div>
+
+<div class="modal-bg" id="modalCats" onclick="if(event.target===this)closeModal('modalCats')">
+  <div class="modal">
+    <div class="modal-head"><span>Add a category</span><button class="icon-btn" onclick="closeModal('modalCats')">&times;</button></div>
+    <div class="modal-body" id="catalogCats"></div>
+  </div>
+</div>
+
+<div id="mapTooltip"></div>
+<div id="toast"></div>
 
 <script>
-let cfg = null;
+const BLOCKLIST_CATALOG = [
+  { name: 'HaGeZi Light', desc: 'Clean, lightweight ad & tracker list with virtually zero breakage.', url: 'https://cdn.jsdelivr.net/gh/hagezi/dns-blocklists@latest/wildcard/light-onlydomains.txt', site: 'github.com/hagezi/dns-blocklists' },
+  { name: 'HaGeZi Pro', desc: 'Comprehensive protection against ads, trackers, telemetry, and metrics.', url: 'https://cdn.jsdelivr.net/gh/hagezi/dns-blocklists@latest/wildcard/pro-onlydomains.txt', site: 'github.com/hagezi/dns-blocklists' },
+  { name: 'OISD Small', desc: 'Balanced everyday ad & tracker list prioritized for zero false positives.', url: 'https://small.oisd.nl/domainswild2', site: 'oisd.nl' },
+  { name: 'OISD Big', desc: 'Full OISD combined list (~200k+ entries) for thorough blocking.', url: 'https://big.oisd.nl/domainswild2', site: 'oisd.nl' },
+  { name: 'AdGuard DNS Filter', desc: 'Combines AdGuard Base, EasyList, EasyPrivacy, and mobile ad filters.', url: 'https://adguardteam.github.io/AdGuardSDNSFilter/Filters/filter.txt', site: 'github.com/AdguardTeam/AdguardSDNSFilter' },
+  { name: 'EasyPrivacy', desc: 'Blocks tracking scripts, web beacons, and analytics services.', url: 'https://v.firebog.net/hosts/Easyprivacy.txt', site: 'easylist.to' },
+  { name: 'StevenBlack Hosts', desc: 'Consolidated unified hosts file for adware and malware domains.', url: 'https://raw.githubusercontent.com/StevenBlack/hosts/master/hosts', site: 'github.com/StevenBlack/hosts' }
+];
 
-function showTab(id, el) {
-  document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
-  document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
-  document.getElementById(id).classList.add('active');
-  el.classList.add('active');
+const APP_CATALOG = [
+  { id:'tiktok', name:'TikTok', color:'#fe2c55', letter:'T' },
+  { id:'x', name:'X (Twitter)', color:'#111827', letter:'X' },
+  { id:'instagram', name:'Instagram', color:'#e1306c', letter:'I' },
+  { id:'tinder', name:'Tinder', color:'#ff4458', letter:'🔥' },
+  { id:'snapchat', name:'Snapchat', color:'#eab308', letter:'S' },
+  { id:'reddit', name:'Reddit', color:'#ff4500', letter:'R' },
+  { id:'facebook', name:'Facebook', color:'#1877f2', letter:'f' },
+  { id:'youtube', name:'YouTube', color:'#ef4444', letter:'▶' },
+  { id:'telegram', name:'Telegram', color:'#229ed9', letter:'✈' },
+  { id:'roblox', name:'Roblox', color:'#475569', letter:'R' },
+  { id:'tumblr', name:'Tumblr', color:'#1e3a8a', letter:'t' },
+  { id:'twitch', name:'Twitch', color:'#9146ff', letter:'T' },
+  { id:'discord', name:'Discord', color:'#5865f2', letter:'D' }
+];
+
+const CAT_CATALOG = [
+  { id:'adult', name:'Adult Content', desc:'Blocks explicit adult websites and domains.' },
+  { id:'gambling', name:'Gambling', desc:'Blocks online betting, casinos, and gambling platforms.' },
+  { id:'dating', name:'Dating', desc:'Blocks dating websites and matchmaking apps.' },
+  { id:'piracy', name:'Piracy', desc:'Blocks torrent, P2P, and unauthorized streaming portals.' },
+  { id:'gaming', name:'Online Gaming', desc:'Blocks gaming stores, launchers, and multiplayer networks.' },
+  { id:'social', name:'Social Media', desc:'Blocks major social networks like Facebook, Instagram, TikTok, and Reddit.' },
+  { id:'remote', name:'Remote Access Tools', desc:'Blocks AnyDesk, TeamViewer, RustDesk, and remote control tools.' }
+];
+
+const NUM_TO_ISO2 = {
+  '004':'AF','008':'AL','012':'DZ','032':'AR','036':'AU','040':'AT','050':'BD','056':'BE','076':'BR','100':'BG',
+  '124':'CA','144':'LK','152':'CL','156':'CN','158':'TW','170':'CO','191':'HR','203':'CZ','208':'DK','246':'FI',
+  '250':'FR','276':'DE','300':'GR','344':'HK','348':'HU','356':'IN','360':'ID','364':'IR','368':'IQ','372':'IE',
+  '376':'IL','380':'IT','392':'JP','398':'KZ','404':'KE','410':'KR','458':'MY','484':'MX','504':'MA','528':'NL',
+  '554':'NZ','566':'NG','578':'NO','586':'PK','604':'PE','608':'PH','616':'PL','620':'PT','634':'QA','642':'RO',
+  '643':'RU','682':'SA','702':'SG','704':'VN','710':'ZA','724':'ES','752':'SE','756':'CH','764':'TH','784':'AE',
+  '792':'TR','804':'UA','818':'EG','826':'GB','840':'US','862':'VE'
+};
+
+let cfg = null;
+let lastLogs = [];
+let logFilter = 'ALL';
+let logPaused = false;
+let worldFeatures = null;
+let destLookup = {};
+let pollTimer = null;
+
+function esc(s) {
+  return String(s ?? '').replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
 }
 
-function addPreset(url) {
-  const ta = document.getElementById('fDenylists');
-  const lines = ta.value.split('\n').map(s => s.trim()).filter(Boolean);
-  if (!lines.includes(url)) {
-    lines.push(url);
-    ta.value = lines.join('\n');
+function flagEmoji(code) {
+  if (!code || code.length !== 2) return '🌐';
+  return String.fromCodePoint(...[...code.toUpperCase()].map(c => 127397 + c.charCodeAt(0)));
+}
+
+function toast(msg) {
+  const el = document.getElementById('toast');
+  el.textContent = msg;
+  el.style.display = 'block';
+  clearTimeout(window._t);
+  window._t = setTimeout(() => el.style.display = 'none', 3200);
+}
+
+function openModal(id) { document.getElementById(id).classList.add('open'); }
+function closeModal(id) { document.getElementById(id).classList.remove('open'); }
+
+function switchTab(name) {
+  document.querySelectorAll('.nav-tab').forEach(b => b.classList.toggle('active', b.dataset.tab === name));
+  document.querySelectorAll('.panel').forEach(p => p.classList.toggle('active', p.id === 'tab-' + name));
+  if (name === 'analytics') refreshAnalytics();
+}
+
+function copyText(id) {
+  const text = document.getElementById(id).textContent.trim();
+  navigator.clipboard.writeText(text).then(() => toast('Copied: ' + text));
+}
+
+/* ==================== AUTH ==================== */
+async function checkAuth() {
+  const res = await fetch('/api/auth/status');
+  const st = await res.json();
+  if (st.auth_enabled && !st.authenticated) {
+    document.getElementById('loginView').style.display = 'flex';
+    document.getElementById('appView').style.display = 'none';
+    return;
   }
+  document.getElementById('loginView').style.display = 'none';
+  document.getElementById('appView').style.display = 'block';
+  document.getElementById('logoutBtn').style.display = st.auth_enabled ? 'inline-block' : 'none';
+  if (st.username) document.getElementById('logoutBtn').textContent = st.username + ' • Logout';
+  await bootApp();
+}
+
+async function doLogin(e) {
+  e.preventDefault();
+  const errEl = document.getElementById('loginErr');
+  errEl.style.display = 'none';
+  const res = await fetch('/api/auth/login', {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({
+      username: document.getElementById('lUser').value.trim(),
+      password: document.getElementById('lPass').value
+    })
+  });
+  if (!res.ok) {
+    errEl.textContent = 'Invalid username or password';
+    errEl.style.display = 'block';
+    return;
+  }
+  checkAuth();
+}
+
+async function doLogout() {
+  await fetch('/api/auth/logout', { method: 'POST' });
+  clearInterval(pollTimer);
+  checkAuth();
+}
+
+/* ==================== APP BOOT & CONFIG ==================== */
+async function bootApp() {
+  await Promise.all([loadConfig(), loadSetupInfo()]);
+  initWorldMap();
+  await Promise.all([refreshAnalytics(), refreshLive()]);
+  clearInterval(pollTimer);
+  pollTimer = setInterval(() => {
+    refreshLive();
+    if (document.getElementById('tab-analytics').classList.contains('active')) refreshAnalytics();
+  }, 3000);
+}
+
+async function loadSetupInfo() {
+  try {
+    const r = await fetch('/api/setup/info');
+    if (!r.ok) return;
+    const d = await r.json();
+    const dot = d.dot_hostname || 'Not configured (set hostname below)';
+    document.getElementById('epDoT').textContent = dot;
+    document.getElementById('epDoH').textContent = d.doh_url;
+    document.getElementById('epDNS').textContent = d.server_host + (d.dns_port || ':53');
+    document.getElementById('epClientIP').textContent = d.client_ip || '--';
+    document.getElementById('guideHost').textContent = d.dot_hostname || 'dns.yourdomain.com';
+    if (d.dot_hostname) document.getElementById('profilePill').textContent = d.dot_hostname;
+  } catch {}
+}
+
+async function loadConfig() {
+  const res = await fetch('/api/config');
+  if (res.status === 401) { checkAuth(); return; }
+  cfg = await res.json();
+  cfg.blocking.denylists = cfg.blocking.denylists || [];
+  cfg.blocking.threat_lists = cfg.blocking.threat_lists || [];
+  cfg.blocking.manual_deny = cfg.blocking.manual_deny || [];
+  cfg.blocking.allowlists = cfg.blocking.allowlists || [];
+  cfg.parental = cfg.parental || { apps:[], categories:[], safe_search:false, recreation_enabled:false, recreation_start:'18:00', recreation_end:'20:00', recreation_days:[0,1,2,3,4,5,6] };
+  cfg.ecs = cfg.ecs || { enabled:true, ipv4_mask:24, ipv6_mask:56, custom_ip:'' };
+  cfg.auth = cfg.auth || { username:'admin', password:'' };
+
+  // Setup / TLS
+  document.getElementById('fTlsMode').value = cfg.tls.mode || 'none';
+  document.getElementById('fTlsDomain').value = cfg.tls.domain || '';
+  document.getElementById('fCertFile').value = cfg.tls.cert_file || '';
+  document.getElementById('fKeyFile').value = cfg.tls.key_file || '';
+
+  // Security
+  document.getElementById('fRebind').checked = !!cfg.security.rebinding_protection;
+  document.getElementById('fRL').checked = !!cfg.security.rate_limit_enabled;
+  document.getElementById('fRLQPS').value = cfg.security.rate_limit_qps || 50;
+  document.getElementById('fRLBurst').value = cfg.security.rate_limit_burst || 100;
+  document.getElementById('tThreatTIF').checked = cfg.blocking.threat_lists.includes('https://cdn.jsdelivr.net/gh/hagezi/dns-blocklists@latest/wildcard/tif.mini-onlydomains.txt');
+  document.getElementById('tThreatPhish').checked = cfg.blocking.threat_lists.includes('https://phishing.army/download/phishing_army_blocklist.txt');
+
+  // Privacy
+  document.getElementById('fBlockEnabled').checked = !!cfg.blocking.enabled;
+  document.getElementById('fBlockType').value = cfg.blocking.block_type || 'zeroip';
+  document.getElementById('fBlockTTL').value = cfg.blocking.block_ttl_sec || 60;
+
+  // Parental
+  document.getElementById('fSafeSearch').checked = !!cfg.parental.safe_search;
+  document.getElementById('fRecEnabled').checked = !!cfg.parental.recreation_enabled;
+  document.getElementById('fRecStart').value = cfg.parental.recreation_start || '18:00';
+  document.getElementById('fRecEnd').value = cfg.parental.recreation_end || '20:00';
+  renderRecDays();
+
+  // Settings
+  document.getElementById('fStrategy').value = cfg.upstreams.strategy || 'parallel_best';
+  document.getElementById('fTimeout').value = cfg.upstreams.timeout_sec || 3;
+  document.getElementById('fUpstreams').value = (cfg.upstreams.servers || []).join('\n');
+  document.getElementById('fECSEnabled').value = String(cfg.ecs.enabled !== false);
+  document.getElementById('fECSv4').value = cfg.ecs.ipv4_mask || 24;
+  document.getElementById('fECSv6').value = cfg.ecs.ipv6_mask || 56;
+  document.getElementById('fECSCustom').value = cfg.ecs.custom_ip || '';
+  document.getElementById('fCache').value = String(cfg.caching.enabled !== false);
+  document.getElementById('fServeStale').value = String(cfg.caching.serve_stale !== false);
+  document.getElementById('fPrefetch').value = String(cfg.caching.prefetch !== false);
+  document.getElementById('fMaxItems').value = cfg.caching.max_items || 10000;
+  document.getElementById('fMinTTL').value = cfg.caching.min_ttl_sec ?? 60;
+  document.getElementById('fMaxTTL').value = cfg.caching.max_ttl_sec || 3600;
+  document.getElementById('fCustomDNS').value = Object.entries(cfg.custom_dns || {}).map(([k,v]) => `${k}=${v}`).join('\n');
+  document.getElementById('fAuthUser').value = cfg.auth.username || 'admin';
+  document.getElementById('fAuthPass').value = cfg.auth.password || '';
+
+  renderPrivacyAndParental();
+}
+
+async function saveConfig(silent) {
+  if (!cfg) return;
+  cfg.tls.mode = document.getElementById('fTlsMode').value;
+  cfg.tls.domain = document.getElementById('fTlsDomain').value.trim();
+  cfg.tls.cert_file = document.getElementById('fCertFile').value.trim();
+  cfg.tls.key_file = document.getElementById('fKeyFile').value.trim();
+
+  cfg.security.rebinding_protection = document.getElementById('fRebind').checked;
+  cfg.security.rate_limit_enabled = document.getElementById('fRL').checked;
+  cfg.security.rate_limit_qps = parseInt(document.getElementById('fRLQPS').value, 10) || 50;
+  cfg.security.rate_limit_burst = parseInt(document.getElementById('fRLBurst').value, 10) || 100;
+
+  cfg.blocking.enabled = document.getElementById('fBlockEnabled').checked;
+  cfg.blocking.block_type = document.getElementById('fBlockType').value;
+  cfg.blocking.block_ttl_sec = parseInt(document.getElementById('fBlockTTL').value, 10) || 60;
+
+  cfg.parental.safe_search = document.getElementById('fSafeSearch').checked;
+  cfg.parental.recreation_enabled = document.getElementById('fRecEnabled').checked;
+  cfg.parental.recreation_start = document.getElementById('fRecStart').value || '18:00';
+  cfg.parental.recreation_end = document.getElementById('fRecEnd').value || '20:00';
+
+  cfg.upstreams.strategy = document.getElementById('fStrategy').value;
+  cfg.upstreams.timeout_sec = parseInt(document.getElementById('fTimeout').value, 10) || 3;
+  cfg.upstreams.servers = document.getElementById('fUpstreams').value.split('\n').map(s=>s.trim()).filter(Boolean);
+
+  cfg.ecs = {
+    enabled: document.getElementById('fECSEnabled').value === 'true',
+    ipv4_mask: parseInt(document.getElementById('fECSv4').value, 10) || 24,
+    ipv6_mask: parseInt(document.getElementById('fECSv6').value, 10) || 56,
+    custom_ip: document.getElementById('fECSCustom').value.trim()
+  };
+
+  cfg.caching.enabled = document.getElementById('fCache').value === 'true';
+  cfg.caching.serve_stale = document.getElementById('fServeStale').value === 'true';
+  cfg.caching.prefetch = document.getElementById('fPrefetch').value === 'true';
+  cfg.caching.max_items = parseInt(document.getElementById('fMaxItems').value, 10) || 10000;
+  cfg.caching.min_ttl_sec = parseInt(document.getElementById('fMinTTL').value, 10) || 0;
+  cfg.caching.max_ttl_sec = parseInt(document.getElementById('fMaxTTL').value, 10) || 3600;
+
+  const customMap = {};
+  document.getElementById('fCustomDNS').value.split('\n').forEach(l => {
+    const p = l.split('=');
+    if (p.length === 2 && p[0].trim() && p[1].trim()) customMap[p[0].trim()] = p[1].trim();
+  });
+  cfg.custom_dns = customMap;
+
+  const oldPass = cfg.auth.password;
+  cfg.auth = {
+    username: document.getElementById('fAuthUser').value.trim() || 'admin',
+    password: document.getElementById('fAuthPass').value
+  };
+
+  const res = await fetch('/api/config', {
+    method: 'PUT',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify(cfg)
+  });
+  if (res.ok) {
+    if (!silent) toast('Saved & applied live!');
+    renderPrivacyAndParental();
+    if (oldPass !== cfg.auth.password) setTimeout(checkAuth, 500);
+    setTimeout(refreshLive, 700);
+  } else {
+    toast('Error: ' + await res.text());
+  }
+}
+
+/* ==================== PRIVACY / PARENTAL / DENY / ALLOW ==================== */
+let latestBlockStats = {};
+
+function renderPrivacyAndParental() {
+  if (!cfg) return;
+
+  // Active Blocklists
+  const blWrap = document.getElementById('activeBlocklists');
+  if (!cfg.blocking.denylists.length) {
+    blWrap.innerHTML = '<div class="list-row"><span style="color:var(--muted)">No blocklists active yet. Click ADD A BLOCKLIST below.</span></div>';
+  } else {
+    blWrap.innerHTML = cfg.blocking.denylists.map((url, idx) => {
+      const cat = BLOCKLIST_CATALOG.find(c => c.url === url);
+      const name = cat ? cat.name : url;
+      const desc = cat ? cat.desc : 'Custom remote blocklist URL';
+      const cnt = latestBlockStats[url];
+      const meta = (cat ? `<a href="${esc(url)}" target="_blank">${esc(cat.site)}</a> &bull; ` : '') +
+                   (cnt !== undefined ? `${cnt.toLocaleString()} entries` : 'Loading...');
+      return `<div class="list-row">
+        <div><div class="row-main">${esc(name)}</div><div class="row-meta">${esc(desc)}</div><div class="row-meta" style="margin-top:4px">${meta}</div></div>
+        <button class="icon-btn" title="Remove" onclick="removeBlocklist(${idx})">&times;</button>
+      </div>`;
+    }).join('');
+  }
+
+  // Blocklist Modal Catalog
+  document.getElementById('catalogBlocklists').innerHTML = BLOCKLIST_CATALOG.map(c => {
+    const added = cfg.blocking.denylists.includes(c.url);
+    return `<div class="list-row">
+      <div><div class="row-main">${esc(c.name)}</div><div class="row-meta">${esc(c.desc)}</div></div>
+      <button class="${added ? 'btn-sec btn-sm' : 'btn btn-sm'}" onclick="toggleBlocklist('${esc(c.url)}')">${added ? 'ADDED' : 'ADD'}</button>
+    </div>`;
+  }).join('');
+
+  // Parental Apps
+  const appsEl = document.getElementById('activeAppsList');
+  if (!cfg.parental.apps.length) {
+    appsEl.innerHTML = '<div class="list-row"><span style="color:var(--muted)">No websites, apps or games restricted.</span></div>';
+  } else {
+    appsEl.innerHTML = cfg.parental.apps.map(id => {
+      const a = APP_CATALOG.find(x => x.id === id) || { name:id, color:'#334155', letter:id[0]?.toUpperCase() || '?' };
+      return `<div class="list-row">
+        <div class="row-left"><span class="dom-icon" style="background:${a.color};color:#fff;border:none">${a.letter}</span><span class="row-main">${esc(a.name)}</span></div>
+        <button class="icon-btn" onclick="toggleApp('${esc(id)}')">&times;</button>
+      </div>`;
+    }).join('');
+  }
+
+  document.getElementById('catalogApps').innerHTML = APP_CATALOG.map(a => {
+    const added = cfg.parental.apps.includes(a.id);
+    return `<div class="list-row">
+      <div class="row-left"><span class="dom-icon" style="background:${a.color};color:#fff;border:none">${a.letter}</span><span class="row-main">${esc(a.name)}</span></div>
+      <button class="${added ? 'btn-sec btn-sm' : 'btn btn-sm'}" onclick="toggleApp('${a.id}')">${added ? 'ADDED' : 'ADD'}</button>
+    </div>`;
+  }).join('');
+
+  // Parental Categories
+  const catsEl = document.getElementById('activeCatsList');
+  if (!cfg.parental.categories.length) {
+    catsEl.innerHTML = '<div class="list-row"><span style="color:var(--muted)">No categories restricted.</span></div>';
+  } else {
+    catsEl.innerHTML = cfg.parental.categories.map(id => {
+      const c = CAT_CATALOG.find(x => x.id === id) || { name:id, desc:'' };
+      return `<div class="list-row">
+        <div><div class="row-main">${esc(c.name)}</div><div class="row-meta">${esc(c.desc)}</div></div>
+        <button class="icon-btn" onclick="toggleCat('${esc(id)}')">&times;</button>
+      </div>`;
+    }).join('');
+  }
+
+  document.getElementById('catalogCats').innerHTML = CAT_CATALOG.map(c => {
+    const added = cfg.parental.categories.includes(c.id);
+    return `<div class="list-row">
+      <div><div class="row-main">${esc(c.name)}</div><div class="row-meta">${esc(c.desc)}</div></div>
+      <button class="${added ? 'btn-sec btn-sm' : 'btn btn-sm'}" onclick="toggleCat('${c.id}')">${added ? 'ADDED' : 'ADD'}</button>
+    </div>`;
+  }).join('');
+
+  // Manual Denylist
+  const dEl = document.getElementById('manualDenyList');
+  dEl.innerHTML = cfg.blocking.manual_deny.length ? cfg.blocking.manual_deny.map((d,i) => `
+    <div class="list-row blocked-row"><span class="row-main">*.${esc(d)}</span><button class="icon-btn" onclick="removeManualDomain('deny',${i})">&times;</button></div>
+  `).join('') : '<div class="list-row"><span style="color:var(--muted)">No domains in Denylist.</span></div>';
+
+  // Manual Allowlist
+  const aEl = document.getElementById('manualAllowList');
+  aEl.innerHTML = cfg.blocking.allowlists.length ? cfg.blocking.allowlists.map((d,i) => `
+    <div class="list-row"><span class="row-main">*.${esc(d)}</span><button class="icon-btn" onclick="removeManualDomain('allow',${i})">&times;</button></div>
+  `).join('') : '<div class="list-row"><span style="color:var(--muted)">No domains in Allowlist.</span></div>';
+}
+
+function renderRecDays() {
+  const labels = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
+  const days = cfg.parental.recreation_days || [];
+  document.getElementById('recDays').innerHTML = labels.map((l, i) => `
+    <button type="button" class="day-chip ${days.includes(i) ? 'on' : ''}" onclick="toggleRecDay(${i})">${l}</button>
+  `).join('');
+}
+
+function toggleRecDay(d) {
+  const arr = cfg.parental.recreation_days || [];
+  const idx = arr.indexOf(d);
+  if (idx >= 0) arr.splice(idx, 1); else arr.push(d);
+  cfg.parental.recreation_days = arr;
+  renderRecDays();
+}
+
+function toggleThreatList(url, on) {
+  const arr = cfg.blocking.threat_lists;
+  if (on && !arr.includes(url)) arr.push(url);
+  if (!on) cfg.blocking.threat_lists = arr.filter(x => x !== url);
+  saveConfig();
+}
+
+function toggleBlocklist(url) {
+  if (cfg.blocking.denylists.includes(url)) cfg.blocking.denylists = cfg.blocking.denylists.filter(u => u !== url);
+  else cfg.blocking.denylists.push(url);
+  saveConfig();
+}
+
+function removeBlocklist(idx) {
+  cfg.blocking.denylists.splice(idx, 1);
+  saveConfig();
+}
+
+function addCustomBlocklist() {
+  const url = document.getElementById('customListURL').value.trim();
+  if (!url.startsWith('http')) { toast('Enter a valid http(s) URL'); return; }
+  if (!cfg.blocking.denylists.includes(url)) cfg.blocking.denylists.push(url);
+  document.getElementById('customListURL').value = '';
+  closeModal('modalBlocklist');
+  saveConfig();
+}
+
+function toggleApp(id) {
+  if (cfg.parental.apps.includes(id)) cfg.parental.apps = cfg.parental.apps.filter(x => x !== id);
+  else cfg.parental.apps.push(id);
+  saveConfig();
+}
+
+function toggleCat(id) {
+  if (cfg.parental.categories.includes(id)) cfg.parental.categories = cfg.parental.categories.filter(x => x !== id);
+  else cfg.parental.categories.push(id);
+  saveConfig();
+}
+
+function addManualDomain(kind, directDomain) {
+  const inp = document.getElementById(kind === 'deny' ? 'denyInput' : 'allowInput');
+  const val = (directDomain || inp.value).trim().replace(/^https?:\/\//,'').split('/')[0].toLowerCase();
+  if (!val) return;
+  const list = kind === 'deny' ? cfg.blocking.manual_deny : cfg.blocking.allowlists;
+  if (!list.includes(val)) list.push(val);
+  if (!directDomain) inp.value = '';
+  saveConfig();
+}
+
+function removeManualDomain(kind, idx) {
+  const list = kind === 'deny' ? cfg.blocking.manual_deny : cfg.blocking.allowlists;
+  list.splice(idx, 1);
+  saveConfig();
 }
 
 function setECSUpstreams() {
@@ -283,164 +1096,333 @@ function setECSUpstreams() {
     'https://dns11.quad9.net/dns-query',
     '8.8.8.8:53'
   ].join('\n');
-}
-
-async function loadConfig() {
-  const res = await fetch('/api/config');
-  cfg = await res.json();
-  document.getElementById('fStrategy').value = cfg.upstreams.strategy;
-  document.getElementById('fTimeout').value = cfg.upstreams.timeout_sec;
-  document.getElementById('fUpstreams').value = (cfg.upstreams.servers || []).join('\n');
-  document.getElementById('fBlockEnabled').value = String(cfg.blocking.enabled);
-  document.getElementById('fBlockType').value = cfg.blocking.block_type || 'zeroip';
-  document.getElementById('fBlockTTL').value = cfg.blocking.block_ttl_sec || 60;
-  document.getElementById('fDenylists').value = (cfg.blocking.denylists || []).join('\n');
-  document.getElementById('fAllowlists').value = (cfg.blocking.allowlists || []).join('\n');
-  document.getElementById('fCache').value = String(cfg.caching.enabled);
-  document.getElementById('fServeStale').value = String(cfg.caching.serve_stale !== false);
-  document.getElementById('fPrefetch').value = String(cfg.caching.prefetch);
-  document.getElementById('fMaxItems').value = cfg.caching.max_items || 10000;
-  document.getElementById('fMinTTL').value = cfg.caching.min_ttl_sec ?? 60;
-  document.getElementById('fMaxTTL').value = cfg.caching.max_ttl_sec || 3600;
-  const ecs = cfg.ecs || { enabled: true, ipv4_mask: 24, ipv6_mask: 56, custom_ip: '' };
-  document.getElementById('fECSEnabled').value = String(ecs.enabled);
-  document.getElementById('fECSv4').value = ecs.ipv4_mask || 24;
-  document.getElementById('fECSv6').value = ecs.ipv6_mask || 56;
-  document.getElementById('fECSCustom').value = ecs.custom_ip || '';
-  document.getElementById('fRebind').value = String(cfg.security.rebinding_protection);
-  document.getElementById('fRL').value = String(cfg.security.rate_limit_enabled);
-  document.getElementById('fRLQPS').value = cfg.security.rate_limit_qps || 50;
-  document.getElementById('fRLBurst').value = cfg.security.rate_limit_burst || 100;
-  document.getElementById('fCustomDNS').value = Object.entries(cfg.custom_dns || {}).map(([k,v]) => `${k}=${v}`).join('\n');
-  document.getElementById('fAuthUser').value = (cfg.auth && cfg.auth.username) || 'admin';
-  document.getElementById('fAuthPass').value = (cfg.auth && cfg.auth.password) || '';
-  document.getElementById('fTlsMode').value = cfg.tls.mode || 'none';
-  document.getElementById('fTlsDomain').value = cfg.tls.domain || '';
-  document.getElementById('fCertFile').value = cfg.tls.cert_file || '';
-  document.getElementById('fKeyFile').value = cfg.tls.key_file || '';
-}
-
-function showToast(msg) {
-  ['toastB','toast1','toastS','toast2'].forEach(id => {
-    const el = document.getElementById(id);
-    el.textContent = msg;
-    setTimeout(() => el.textContent = '', 3500);
-  });
-}
-
-async function saveConfig() {
-  if (!cfg) return;
-  cfg.upstreams.strategy = document.getElementById('fStrategy').value;
-  cfg.upstreams.timeout_sec = parseInt(document.getElementById('fTimeout').value, 10) || 3;
-  cfg.upstreams.servers = document.getElementById('fUpstreams').value.split('\n').map(s => s.trim()).filter(Boolean);
-  cfg.blocking.enabled = document.getElementById('fBlockEnabled').value === 'true';
-  cfg.blocking.block_type = document.getElementById('fBlockType').value;
-  cfg.blocking.block_ttl_sec = parseInt(document.getElementById('fBlockTTL').value, 10) || 60;
-  cfg.blocking.denylists = document.getElementById('fDenylists').value.split('\n').map(s => s.trim()).filter(Boolean);
-  cfg.blocking.allowlists = document.getElementById('fAllowlists').value.split('\n').map(s => s.trim()).filter(Boolean);
-  cfg.caching.enabled = document.getElementById('fCache').value === 'true';
-  cfg.caching.serve_stale = document.getElementById('fServeStale').value === 'true';
-  cfg.caching.prefetch = document.getElementById('fPrefetch').value === 'true';
-  cfg.caching.max_items = parseInt(document.getElementById('fMaxItems').value, 10) || 10000;
-  cfg.caching.min_ttl_sec = parseInt(document.getElementById('fMinTTL').value, 10) || 0;
-  cfg.caching.max_ttl_sec = parseInt(document.getElementById('fMaxTTL').value, 10) || 3600;
-  cfg.ecs = {
-    enabled: document.getElementById('fECSEnabled').value === 'true',
-    ipv4_mask: parseInt(document.getElementById('fECSv4').value, 10) || 24,
-    ipv6_mask: parseInt(document.getElementById('fECSv6').value, 10) || 56,
-    custom_ip: document.getElementById('fECSCustom').value.trim()
-  };
-  cfg.security.rebinding_protection = document.getElementById('fRebind').value === 'true';
-  cfg.security.rate_limit_enabled = document.getElementById('fRL').value === 'true';
-  cfg.security.rate_limit_qps = parseInt(document.getElementById('fRLQPS').value, 10) || 50;
-  cfg.security.rate_limit_burst = parseInt(document.getElementById('fRLBurst').value, 10) || 100;
-
-  const customMap = {};
-  document.getElementById('fCustomDNS').value.split('\n').forEach(line => {
-    const parts = line.split('=');
-    if (parts.length === 2 && parts[0].trim() && parts[1].trim()) {
-      customMap[parts[0].trim()] = parts[1].trim();
-    }
-  });
-  cfg.custom_dns = customMap;
-
-  cfg.auth = {
-    username: document.getElementById('fAuthUser').value.trim() || 'admin',
-    password: document.getElementById('fAuthPass').value
-  };
-  cfg.tls.mode = document.getElementById('fTlsMode').value;
-  cfg.tls.domain = document.getElementById('fTlsDomain').value.trim();
-  cfg.tls.cert_file = document.getElementById('fCertFile').value.trim();
-  cfg.tls.key_file = document.getElementById('fKeyFile').value.trim();
-
-  const res = await fetch('/api/config', {
-    method: 'PUT',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(cfg)
-  });
-  showToast(res.ok ? 'Saved & applied live!' : ('Error: ' + await res.text()));
-  setTimeout(refreshStatus, 800);
+  toast('ECS-Fast Upstreams filled — click Save & Apply Live');
 }
 
 async function refreshLists() {
   await fetch('/api/blocking/refresh', { method: 'POST' });
-  showToast('Refreshing blocklists in background...');
-  setTimeout(refreshStatus, 1000);
+  toast('Refreshing blocklists in background...');
 }
 
 async function flushCache() {
   await fetch('/api/cache/flush', { method: 'POST' });
-  showToast('DNS Cache flushed!');
-  setTimeout(refreshStatus, 500);
+  toast('DNS Cache flushed!');
+  refreshLive();
 }
 
-async function refreshStatus() {
+async function resetAnalytics() {
+  if (!confirm('Clear all analytics counters and recent query logs?')) return;
+  await fetch('/api/analytics/reset', { method: 'POST' });
+  toast('Analytics & logs cleared');
+  refreshAnalytics();
+  refreshLive();
+}
+
+/* ==================== LIVE STATS & LOGS ==================== */
+async function refreshLive() {
   try {
     const [sRes, bRes, cRes] = await Promise.all([
-      fetch('/api/stats'),
-      fetch('/api/blocking/status'),
-      fetch('/api/cache/status')
+      fetch('/api/stats'), fetch('/api/blocking/status'), fetch('/api/cache/status')
     ]);
+    if (sRes.status === 401) { checkAuth(); return; }
     const s = await sRes.json();
     const b = await bRes.json();
     const c = await cRes.json();
 
-    document.getElementById('kTotal').textContent = s.total_queries;
-    document.getElementById('kBlocked').textContent = s.blocked_queries;
-    document.getElementById('kCached').textContent = s.cached_queries;
-    document.getElementById('kRules').textContent = (b.denylist_exact + b.denylist_wildcard).toLocaleString();
     document.getElementById('ramBadge').textContent = `RAM: ${s.heap_mb.toFixed(1)} MB | G: ${s.goroutines}`;
+    document.getElementById('privRefreshInfo').textContent =
+      (b.refreshing ? 'Refreshing... ' : '') + `${(b.denylist_exact + b.denylist_wildcard).toLocaleString()} rules • Updated ${b.last_refresh}`;
+    document.getElementById('cacheStatusLine').textContent =
+      `Entries: ${c.entries.toLocaleString()} / ${c.max_items.toLocaleString()} • Serve-Stale Hits: ${(c.stale_hits||0).toLocaleString()} • Prefetched: ${(c.prefetched||0).toLocaleString()}`;
 
-    const errHtml = b.last_error ? ` | <span style="color:var(--danger)">Err: ${b.last_error}</span>` : '';
-    document.getElementById('blockStatusBar').innerHTML =
-      `State: <b>${b.refreshing ? 'Refreshing...' : (b.enabled ? 'Active' : 'Paused')}</b> | ` +
-      `Deny: <b>${b.denylist_exact.toLocaleString()}</b> exact, <b>${b.denylist_wildcard.toLocaleString()}</b> wildcard | ` +
-      `Allow: <b>${(b.allowlist_exact + b.allowlist_wildcard).toLocaleString()}</b> | ` +
-      `Last Refresh: <b>${b.last_refresh}</b>${errHtml}`;
+    latestBlockStats = {};
+    (b.lists || []).forEach(l => latestBlockStats[l.url] = l.count);
+    if (document.getElementById('tab-privacy').classList.contains('active')) renderPrivacyAndParental();
 
-    document.getElementById('cacheStatusBar').innerHTML =
-      `Cache: <b>${c.enabled ? 'Active' : 'Disabled'}</b> | ` +
-      `Entries: <b>${c.entries.toLocaleString()} / ${c.max_items.toLocaleString()}</b> | ` +
-      `Serve-Stale: <b>${c.serve_stale ? 'On' : 'Off'}</b> (<b>${(c.stale_hits || 0).toLocaleString()}</b> hits) | ` +
-      `Prefetch: <b>${c.prefetch ? 'On' : 'Off'}</b> (<b>${c.prefetched.toLocaleString()}</b> reloaded)`;
-
-    const rows = (s.recent || []).slice(0, 50).map(q => `
-      <tr>
-        <td>${q.timestamp}</td>
-        <td>${q.client_id ? q.client_id + ' (' + q.client_ip + ')' : q.client_ip}</td>
-        <td>${q.protocol}</td>
-        <td>${q.domain}</td>
-        <td>${q.qtype}</td>
-        <td><span class="tag ${q.status}">${q.status}</span>${(q.status === 'BLOCKED' || q.status === 'REBIND' || q.status === 'CUSTOMDNS' || q.status === 'STALE') ? '<div class="sub">'+q.reason+'</div>' : ''}</td>
-        <td>${q.latency_ms.toFixed(1)} ms</td>
-      </tr>`).join('');
-    document.getElementById('logBody').innerHTML = rows || '<tr><td colspan="7" style="color:var(--muted)">No queries yet...</td></tr>';
+    if (!logPaused) {
+      lastLogs = s.recent || [];
+      renderLogs();
+    }
   } catch {}
 }
 
-loadConfig();
-refreshStatus();
-setInterval(refreshStatus, 2000);
+function setLogFilter(f, btn) {
+  logFilter = f;
+  document.querySelectorAll('.filter-pill').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+  renderLogs();
+}
+
+function toggleLogPause() {
+  logPaused = !logPaused;
+  document.getElementById('pauseLogBtn').textContent = logPaused ? 'Resume Live' : 'Pause Live';
+}
+
+function renderLogs() {
+  const q = (document.getElementById('logSearch').value || '').trim().toLowerCase();
+  const rows = lastLogs.filter(e => {
+    if (logFilter === 'BLOCKED' && e.status !== 'BLOCKED' && e.status !== 'REBIND') return false;
+    if (logFilter === 'CACHED' && e.status !== 'CACHED' && e.status !== 'STALE') return false;
+    if (logFilter === 'RESOLVED' && e.status !== 'RESOLVED') return false;
+    if (q && !(e.domain.toLowerCase().includes(q) || (e.reason||'').toLowerCase().includes(q) || (e.client_ip||'').includes(q))) return false;
+    return true;
+  }).slice(0, 100);
+
+  document.getElementById('logBody').innerHTML = rows.length ? rows.map(e => {
+    const isBlk = e.status === 'BLOCKED' || e.status === 'REBIND';
+    const actBtn = isBlk
+      ? `<button class="btn-sec btn-sm" onclick="addManualDomain('allow','${esc(e.domain)}')">Allow</button>`
+      : `<button class="btn-danger btn-sm" onclick="addManualDomain('deny','${esc(e.domain)}')">Deny</button>`;
+    return `<tr>
+      <td style="color:var(--muted);white-space:nowrap">${esc(e.timestamp)}</td>
+      <td><div class="row-main">${esc(e.domain)}</div><div class="row-meta">${esc(e.reason || '')}${e.answer_ip ? ' &rarr; ' + esc(e.answer_ip) : ''}</div></td>
+      <td><span class="proto-badge">${esc(e.qtype)}</span></td>
+      <td><span class="tag ${esc(e.status)}">${esc(e.status)}</span></td>
+      <td><div>${esc(e.client_id || e.client_ip)}</div><div class="row-meta">${esc(e.protocol)}</div></td>
+      <td style="white-space:nowrap;font-variant-numeric:tabular-nums">${e.latency_ms.toFixed(1)} ms</td>
+      <td>${actBtn}</td>
+    </tr>`;
+  }).join('') : '<tr><td colspan="7" style="color:var(--muted);text-align:center;padding:24px">No matching queries yet.</td></tr>';
+}
+
+/* ==================== ANALYTICS & WORLD MAP ==================== */
+async function refreshAnalytics() {
+  try {
+    const res = await fetch('/api/analytics');
+    if (res.status === 401) { checkAuth(); return; }
+    const a = await res.json();
+
+    const pct = a.total_queries ? ((a.blocked_queries / a.total_queries) * 100).toFixed(1) : '0.0';
+    document.getElementById('aTotal').textContent = a.total_queries.toLocaleString();
+    document.getElementById('aBlocked').textContent = a.blocked_queries.toLocaleString();
+    document.getElementById('aPct').textContent = pct + '%';
+
+    renderTimelineSVG(a.timeline || []);
+    renderDomainList('aResolvedList', a.resolved_domains || [], false);
+    renderDomainList('aBlockedList', a.blocked_domains || [], true);
+    renderSimpleList('aReasonsList', a.block_reasons || [], 'No blocked queries yet.');
+    renderSimpleList('aDevicesList', a.devices || [], 'No devices yet.');
+    renderRootList('aRootsList', a.root_domains || []);
+    renderIPsList(a.client_ips || []);
+    renderGAFAM(a.gafam || {});
+
+    const encPct = a.total_queries ? Math.round((a.encrypted_queries / a.total_queries) * 100) : 0;
+    const cachePct = a.total_queries ? Math.round((a.cached_queries / a.total_queries) * 100) : 0;
+    const secPct = a.total_queries ? ((a.dnssec_queries / a.total_queries) * 100).toFixed(1) : '0.0';
+
+    document.getElementById('barEnc').style.width = encPct + '%';
+    document.getElementById('txtEnc').textContent = encPct + '%';
+    document.getElementById('barCache').style.width = cachePct + '%';
+    document.getElementById('txtCache').textContent = cachePct + '%';
+    document.getElementById('barDNSSEC').style.width = Math.min(100, parseFloat(secPct)) + '%';
+    document.getElementById('txtDNSSEC').textContent = secPct + '%';
+
+    updateWorldMapData(a.destinations || []);
+  } catch {}
+}
+
+function domainBadge(dom) {
+  const d = dom.toLowerCase();
+  if (d.includes('google') || d.includes('gstatic') || d.includes('doubleclick')) return { bg:'#1d4ed8', ch:'G' };
+  if (d.includes('facebook') || d.includes('fbcdn')) return { bg:'#1877f2', ch:'f' };
+  if (d.includes('youtube') || d.includes('ytimg') || d.includes('googlevideo')) return { bg:'#dc2626', ch:'▶' };
+  if (d.includes('whatsapp')) return { bg:'#16a34a', ch:'W' };
+  if (d.includes('instagram')) return { bg:'#db2777', ch:'I' };
+  if (d.includes('tiktok') || d.includes('bytedance')) return { bg:'#0f172a', ch:'T' };
+  if (d.includes('apple') || d.includes('icloud')) return { bg:'#475569', ch:'A' };
+  if (d.includes('amazon') || d.includes('aws')) return { bg:'#d97706', ch:'a' };
+  if (d.includes('microsoft') || d.includes('live.com')) return { bg:'#0284c7', ch:'M' };
+  return { bg:'#262c36', ch:(d[0]||'?').toUpperCase() };
+}
+
+function renderDomainList(elId, items, isBlocked) {
+  document.getElementById(elId).innerHTML = items.length ? items.map(it => {
+    const b = domainBadge(it.name);
+    return `<div class="list-row ${isBlocked ? 'blocked-row' : ''}">
+      <div class="row-left"><span class="dom-icon" style="background:${b.bg};color:#fff;border:none">${b.ch}</span><span class="row-main">${esc(it.name)}</span></div>
+      <span class="row-val">${it.count.toLocaleString()}</span>
+    </div>`;
+  }).join('') : '<div class="list-row"><span style="color:var(--muted)">No data yet.</span></div>';
+}
+
+function renderRootList(elId, items) {
+  document.getElementById(elId).innerHTML = items.length ? items.map(it => {
+    const b = domainBadge(it.name);
+    return `<div class="list-row">
+      <div class="row-left"><span class="dom-icon" style="background:${b.bg};color:#fff;border:none">${b.ch}</span><span class="row-main"><span style="color:var(--dim)">*.</span>${esc(it.name)}</span></div>
+      <span class="row-val">${it.count.toLocaleString()}</span>
+    </div>`;
+  }).join('') : '<div class="list-row"><span style="color:var(--muted)">No data yet.</span></div>';
+}
+
+function renderSimpleList(elId, items, emptyText) {
+  document.getElementById(elId).innerHTML = items.length ? items.map(it => `
+    <div class="list-row"><span class="row-main">${esc(it.name)}</span><span class="row-val">${it.count.toLocaleString()}</span></div>
+  `).join('') : `<div class="list-row"><span style="color:var(--muted)">${emptyText}</span></div>`;
+}
+
+function renderIPsList(items) {
+  document.getElementById('aIPsList').innerHTML = items.length ? items.map(it => {
+    const sub = [it.isp, it.location ? `${flagEmoji(it.country)} ${it.location}` : ''].filter(Boolean).join(' &nbsp;&bull;&nbsp; ');
+    return `<div class="list-row">
+      <div><div class="row-main">${esc(it.ip)}</div>${sub ? `<div class="row-meta">${sub}</div>` : ''}</div>
+      <span class="row-val">${it.count.toLocaleString()}</span>
+    </div>`;
+  }).join('') : '<div class="list-row"><span style="color:var(--muted)">No client IPs yet.</span></div>';
+}
+
+function renderTimelineSVG(points) {
+  const W = 900, H = 165, pad = 8;
+  const maxVal = Math.max(5, ...points.map(p => p.total));
+  const stepX = points.length > 1 ? (W - pad*2) / (points.length - 1) : W;
+
+  const mkPath = (vals) => {
+    const coords = vals.map((v, i) => [pad + i*stepX, H - pad - ((v / maxVal) * (H - pad*2 - 10))]);
+    let d = `M ${coords[0][0].toFixed(1)} ${coords[0][1].toFixed(1)}`;
+    for (let i = 1; i < coords.length; i++) {
+      const [x0, y0] = coords[i-1], [x1, y1] = coords[i];
+      const cx = ((x0 + x1) / 2).toFixed(1);
+      d += ` C ${cx} ${y0.toFixed(1)}, ${cx} ${y1.toFixed(1)}, ${x1.toFixed(1)} ${y1.toFixed(1)}`;
+    }
+    const area = d + ` L ${(pad + (vals.length-1)*stepX).toFixed(1)} ${H-pad} L ${pad} ${H-pad} Z`;
+    return { line: d, area };
+  };
+
+  if (!points.length) return;
+  const tot = mkPath(points.map(p => p.total));
+  const blk = mkPath(points.map(p => p.blocked));
+
+  document.getElementById('timelineChart').innerHTML = `
+    <svg viewBox="0 0 ${W} ${H}" style="width:100%;height:170px;display:block">
+      <defs>
+        <linearGradient id="gBlue" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#3b82f6" stop-opacity=".42"/><stop offset="100%" stop-color="#3b82f6" stop-opacity=".02"/></linearGradient>
+        <linearGradient id="gRed" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#ef4444" stop-opacity=".55"/><stop offset="100%" stop-color="#ef4444" stop-opacity=".05"/></linearGradient>
+      </defs>
+      <path d="${tot.area}" fill="url(#gBlue)"/>
+      <path d="${tot.line}" fill="none" stroke="#3b82f6" stroke-width="2"/>
+      <path d="${blk.area}" fill="url(#gRed)"/>
+      <path d="${blk.line}" fill="none" stroke="#ef4444" stroke-width="2"/>
+    </svg>
+    <div style="display:flex;justify-content:space-between;font-size:.73rem;color:var(--dim);padding:0 4px">
+      <span>${esc(points[0]?.label || '')}</span>
+      <span>${esc(points[Math.floor(points.length/2)]?.label || '')}</span>
+      <span>${esc(points[points.length-1]?.label || '')}</span>
+    </div>`;
+}
+
+function renderGAFAM(g) {
+  const segs = [
+    { name:'Google', val:g.google||0, color:'#3b82f6' },
+    { name:'Meta', val:g.meta||0, color:'#1d4ed8' },
+    { name:'Amazon', val:g.amazon||0, color:'#f59e0b' },
+    { name:'Apple', val:g.apple||0, color:'#e2e8f0' },
+    { name:'Microsoft', val:g.microsoft||0, color:'#14b8a6' },
+    { name:'Others', val:g.others||0, color:'#475569' }
+  ];
+  const total = segs.reduce((s,x)=>s+x.val, 0);
+  const r = 56, C = 2 * Math.PI * r;
+  let offset = 0;
+
+  const circles = total ? segs.filter(s=>s.val>0).map(s => {
+    const len = (s.val / total) * C;
+    const el = `<circle cx="72" cy="72" r="${r}" fill="none" stroke="${s.color}" stroke-width="20" stroke-dasharray="${len.toFixed(2)} ${(C-len).toFixed(2)}" stroke-dashoffset="${(-offset).toFixed(2)}" transform="rotate(-90 72 72)"/>`;
+    offset += len;
+    return el;
+  }).join('') : `<circle cx="72" cy="72" r="${r}" fill="none" stroke="#334155" stroke-width="20"/>`;
+
+  const legend = segs.filter(s => s.val > 0 || s.name === 'Others').map(s => {
+    const pct = total ? ((s.val / total) * 100).toFixed(2) : '0.00';
+    return `<div class="legend-item"><span class="legend-dot" style="background:${s.color}"></span><b>${s.name}</b> <span style="color:var(--muted)">${pct}% (${s.val.toLocaleString()})</span></div>`;
+  }).join('');
+
+  document.getElementById('gafamBox').innerHTML = `<svg width="144" height="144" viewBox="0 0 144 144">${circles}</svg><div>${legend}</div>`;
+}
+
+async function initWorldMap() {
+  try {
+    const res = await fetch('https://cdn.jsdelivr.net/npm/world-atlas@2/countries-110m.json');
+    const topo = await res.json();
+    if (!window.topojson || !window.d3) {
+      setTimeout(initWorldMap, 500);
+      return;
+    }
+    const geo = topojson.feature(topo, topo.objects.countries);
+    // Drop Antarctica for cleaner NextDNS framing
+    geo.features = geo.features.filter(f => String(f.id) !== '010');
+    worldFeatures = geo;
+
+    const proj = d3.geoNaturalEarth1().fitSize([960, 450], geo);
+    const pathGen = d3.geoPath(proj);
+
+    const paths = geo.features.map(f => {
+      const idStr = String(f.id).padStart(3, '0');
+      const iso2 = NUM_TO_ISO2[idStr] || '';
+      const d = pathGen(f) || '';
+      return `<path d="${d}" data-iso="${iso2}" data-name="${esc(f.properties?.name || iso2)}" fill="#1e242c"/>`;
+    }).join('');
+
+    document.getElementById('mapBox').innerHTML = `<svg id="worldSvg" viewBox="0 0 960 450">${paths}</svg>`;
+    const svg = document.getElementById('worldSvg');
+    const tt = document.getElementById('mapTooltip');
+
+    svg.addEventListener('mousemove', ev => {
+      const p = ev.target.closest('path');
+      if (!p) { tt.style.display = 'none'; return; }
+      const iso = p.dataset.iso;
+      const info = destLookup[iso];
+      const cname = (info && info.name) || p.dataset.name || 'Unknown';
+      if (!info) {
+        tt.innerHTML = `<div class="tt-country">${flagEmoji(iso)} ${esc(cname)}</div><div class="tt-count" style="margin:0">0 queries</div>`;
+      } else {
+        const doms = (info.top_domains || []).map(d => `<div class="tt-dom">${esc(d)}</div>`).join('');
+        tt.innerHTML = `<div class="tt-country">${flagEmoji(iso)} ${esc(cname)}</div>
+          <div class="tt-count">${info.count.toLocaleString()} queries</div>
+          ${doms ? '<div class="tt-head">TOP DOMAINS</div>' + doms : ''}`;
+      }
+      tt.style.display = 'block';
+      const x = Math.min(window.innerWidth - 230, ev.clientX + 14);
+      const y = Math.max(12, ev.clientY - 20);
+      tt.style.left = x + 'px';
+      tt.style.top = y + 'px';
+    });
+    svg.addEventListener('mouseleave', () => tt.style.display = 'none');
+    paintMap();
+  } catch {
+    document.getElementById('mapBox').innerHTML = '<div style="color:var(--muted)">Map unavailable offline — see destination list below.</div>';
+  }
+}
+
+function updateWorldMapData(dests) {
+  destLookup = {};
+  dests.forEach(d => destLookup[d.code] = d);
+  paintMap();
+
+  document.getElementById('destChips').innerHTML = dests.length ? dests.slice(0, 12).map(d => `
+    <span class="c-chip">${flagEmoji(d.code)} <b>${esc(d.name)}</b> <span style="color:var(--muted)">${d.count.toLocaleString()}</span></span>
+  `).join('') : '<span style="color:var(--muted);font-size:.82rem">Traffic destinations appear automatically as queries resolve.</span>';
+}
+
+function paintMap() {
+  const svg = document.getElementById('worldSvg');
+  if (!svg) return;
+  const vals = Object.values(destLookup).map(d => d.count);
+  const maxC = Math.max(1, ...vals);
+
+  svg.querySelectorAll('path').forEach(p => {
+    const info = destLookup[p.dataset.iso];
+    if (!info) {
+      p.setAttribute('fill', '#1e242c');
+      return;
+    }
+    const ratio = info.count / maxC;
+    if (ratio > 0.65) p.setAttribute('fill', '#2563eb');
+    else if (ratio > 0.30) p.setAttribute('fill', '#1d4ed8');
+    else if (ratio > 0.10) p.setAttribute('fill', '#1e3a8a');
+    else p.setAttribute('fill', '#1e324a');
+  });
+}
+
+checkAuth();
 </script>
 </body>
 </html>
