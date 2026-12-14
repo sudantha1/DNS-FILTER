@@ -1,10 +1,15 @@
 package resolver
 
 import (
+	"bufio"
 	"context"
 	"encoding/json"
+	"io"
+	"log"
 	"net"
 	"net/http"
+	"os"
+	"path/filepath"
 	"runtime"
 	"slices"
 	"strings"
@@ -17,32 +22,43 @@ import (
 )
 
 const (
-	maxMetricKeys = 4096
-	maxGeoEntries = 1000
+	maxMetricKeys     = 4096
+	maxGeoEntries     = 1500
+	maxLogFileBytes   = 40 * 1024 * 1024 // 40 MB disk cap for 1GB VPS safety
+	maxLogRetention   = 90 * 24 * time.Hour
+	pendingFlushBatch = 32
 )
 
 type QueryEntry struct {
-	Timestamp string             `json:"timestamp"`
-	ClientIP  string             `json:"client_ip"`
-	ClientID  string             `json:"client_id,omitempty"`
-	Protocol  model.Protocol     `json:"protocol"`
-	Domain    string             `json:"domain"`
-	QType     string             `json:"qtype"`
-	Status    model.ResponseType `json:"status"`
-	Reason    string             `json:"reason"`
-	AnswerIP  string             `json:"answer_ip,omitempty"`
-	Country   string             `json:"country,omitempty"`
-	LatencyMs float64            `json:"latency_ms"`
+	TimestampMs int64              `json:"ts"`
+	ClientIP    string             `json:"client_ip"`
+	ClientID    string             `json:"client_id,omitempty"`
+	Protocol    model.Protocol     `json:"protocol"`
+	Domain      string             `json:"domain"`
+	QType       string             `json:"qtype"`
+	Status      model.ResponseType `json:"status"`
+	Reason      string             `json:"reason,omitempty"`
+	AnswerIP    string             `json:"answer_ip,omitempty"`
+	Country     string             `json:"country,omitempty"`
+	DNSSEC      bool               `json:"dnssec,omitempty"`
+	LatencyMs   float64            `json:"latency_ms"`
 }
 
 type StatsSnapshot struct {
-	TotalQueries   uint64       `json:"total_queries"`
-	BlockedQueries uint64       `json:"blocked_queries"`
-	CachedQueries  uint64       `json:"cached_queries"`
-	ErrorQueries   uint64       `json:"error_queries"`
-	HeapMB         float64      `json:"heap_mb"`
-	Goroutines     int          `json:"goroutines"`
-	Recent         []QueryEntry `json:"recent"`
+	TotalQueries   uint64  `json:"total_queries"`
+	BlockedQueries uint64  `json:"blocked_queries"`
+	CachedQueries  uint64  `json:"cached_queries"`
+	ErrorQueries   uint64  `json:"error_queries"`
+	HeapMB         float64 `json:"heap_mb"`
+	Goroutines     int     `json:"goroutines"`
+	LogSizeKB      float64 `json:"log_size_kb"`
+}
+
+type LogsPage struct {
+	Items   []QueryEntry `json:"items"`
+	Offset  int          `json:"offset"`
+	Limit   int          `json:"limit"`
+	HasMore bool         `json:"has_more"`
 }
 
 type CountItem struct {
@@ -59,9 +75,9 @@ type IPItem struct {
 }
 
 type TimelinePoint struct {
-	Label   string `json:"label"`
-	Total   uint64 `json:"total"`
-	Blocked uint64 `json:"blocked"`
+	TimestampMs int64  `json:"ts"`
+	Total       uint64 `json:"total"`
+	Blocked     uint64 `json:"blocked"`
 }
 
 type CountryTraffic struct {
@@ -81,6 +97,9 @@ type GAFAMStats struct {
 }
 
 type AnalyticsSnapshot struct {
+	Range            string           `json:"range"`
+	Device           string           `json:"device"`
+	AvailableDevices []string         `json:"available_devices"`
 	TotalQueries     uint64           `json:"total_queries"`
 	BlockedQueries   uint64           `json:"blocked_queries"`
 	CachedQueries    uint64           `json:"cached_queries"`
@@ -101,18 +120,11 @@ type AnalyticsSnapshot struct {
 }
 
 type geoInfo struct {
-	Code     string
-	Country  string
-	City     string
-	ISP      string
-	Pending  bool
-	Resolved bool
-}
-
-type minuteBucket struct {
-	minuteUnix int64
-	total      uint64
-	blocked    uint64
+	Code     string `json:"code"`
+	Country  string `json:"country"`
+	City     string `json:"city"`
+	ISP      string `json:"isp"`
+	Resolved bool   `json:"resolved"`
 }
 
 type countryAgg struct {
@@ -124,86 +136,90 @@ type countryAgg struct {
 type StatsResolver struct {
 	NextResolver
 
-	total     atomic.Uint64
-	blocked   atomic.Uint64
-	cached    atomic.Uint64
-	errors    atomic.Uint64
-	encrypted atomic.Uint64
-	dnssec    atomic.Uint64
+	logDir   string
+	logPath  string
+	geoPath  string
 
-	mu            sync.Mutex
-	ring          []QueryEntry
-	cursor        int
-	full          bool
-	timeline      []minuteBucket
-	resolvedDom   map[string]uint64
-	blockedDom    map[string]uint64
-	blockReasons  map[string]uint64
-	devices       map[string]uint64
-	clientIPs     map[string]uint64
-	rootDomains   map[string]uint64
-	gafam         GAFAMStats
-	destByPrefix  map[string]map[string]uint64 // answerIP /24 prefix -> domain -> count
+	total   atomic.Uint64
+	blocked atomic.Uint64
+	cached  atomic.Uint64
+	errors  atomic.Uint64
+
+	pendMu   sync.Mutex
+	pending  []QueryEntry
+	flushSig chan struct{}
+
+	fileMu sync.RWMutex
 
 	geoMu    sync.RWMutex
 	geoCache map[string]*geoInfo
+	geoDirty atomic.Bool
 	geoQueue chan string
+
+	stopCh chan struct{}
+	wg     sync.WaitGroup
 }
 
-func NewStatsResolver(ringSize int) *StatsResolver {
-	if ringSize < 300 {
-		ringSize = 300
+func NewStatsResolver(logDir string) *StatsResolver {
+	if logDir == "" {
+		logDir = "./data/logs"
 	}
+	_ = os.MkdirAll(logDir, 0o750)
+
 	s := &StatsResolver{
-		ring:         make([]QueryEntry, ringSize),
-		timeline:     make([]minuteBucket, 30),
-		resolvedDom:  make(map[string]uint64),
-		blockedDom:   make(map[string]uint64),
-		blockReasons: make(map[string]uint64),
-		devices:      make(map[string]uint64),
-		clientIPs:    make(map[string]uint64),
-		rootDomains:  make(map[string]uint64),
-		destByPrefix: make(map[string]map[string]uint64),
-		geoCache:     make(map[string]*geoInfo),
-		geoQueue:     make(chan string, 128),
+		logDir:   logDir,
+		logPath:  filepath.Join(logDir, "queries.ndjson"),
+		geoPath:  filepath.Join(logDir, "geo_cache.json"),
+		pending:  make([]QueryEntry, 0, pendingFlushBatch),
+		flushSig: make(chan struct{}, 1),
+		geoCache: make(map[string]*geoInfo),
+		geoQueue: make(chan string, 128),
+		stopCh:   make(chan struct{}),
 	}
+
+	s.loadGeoCache()
+
+	s.wg.Add(2)
+	go s.writerLoop()
 	go s.geoWorker()
 	return s
 }
 
 func (s *StatsResolver) Name() string { return "stats" }
 
-func (s *StatsResolver) Reset() {
+func (s *StatsResolver) Close() {
+	select {
+	case <-s.stopCh:
+		return
+	default:
+		close(s.stopCh)
+	}
+	s.wg.Wait()
+	s.flushPending()
+	s.saveGeoCache()
+}
+
+func (s *StatsResolver) Reset() error {
 	s.total.Store(0)
 	s.blocked.Store(0)
 	s.cached.Store(0)
 	s.errors.Store(0)
-	s.encrypted.Store(0)
-	s.dnssec.Store(0)
 
-	s.mu.Lock()
-	for i := range s.ring {
-		s.ring[i] = QueryEntry{}
+	s.pendMu.Lock()
+	s.pending = s.pending[:0]
+	s.pendMu.Unlock()
+
+	s.fileMu.Lock()
+	defer s.fileMu.Unlock()
+	err := os.Remove(s.logPath)
+	if err != nil && !os.IsNotExist(err) {
+		return err
 	}
-	s.cursor = 0
-	s.full = false
-	s.timeline = make([]minuteBucket, 30)
-	s.resolvedDom = make(map[string]uint64)
-	s.blockedDom = make(map[string]uint64)
-	s.blockReasons = make(map[string]uint64)
-	s.devices = make(map[string]uint64)
-	s.clientIPs = make(map[string]uint64)
-	s.rootDomains = make(map[string]uint64)
-	s.gafam = GAFAMStats{}
-	s.destByPrefix = make(map[string]map[string]uint64)
-	s.mu.Unlock()
+	return nil
 }
 
 func (s *StatsResolver) Resolve(ctx context.Context, req *model.Request) (*model.Response, error) {
 	s.total.Add(1)
-	if req.Protocol == model.ProtoDoT || req.Protocol == model.ProtoDoH {
-		s.encrypted.Add(1)
-	}
 
 	resp, err := s.next.Resolve(ctx, req)
 	elapsed := float64(time.Since(req.StartTime).Microseconds()) / 1000.0
@@ -221,18 +237,16 @@ func (s *StatsResolver) Resolve(ctx context.Context, req *model.Request) (*model
 	}
 
 	entry := QueryEntry{
-		Timestamp: time.Now().Format("15:04:05"),
-		ClientIP:  clientIPStr,
-		ClientID:  req.ClientID,
-		Protocol:  req.Protocol,
-		Domain:    domain,
-		QType:     qtype,
-		LatencyMs: elapsed,
+		TimestampMs: time.Now().UnixMilli(),
+		ClientIP:    clientIPStr,
+		ClientID:    req.ClientID,
+		Protocol:    req.Protocol,
+		Domain:      domain,
+		QType:       qtype,
+		LatencyMs:   elapsed,
 	}
 
 	isBlocked := false
-	var answerIP net.IP
-
 	if err != nil {
 		s.errors.Add(1)
 		entry.Status = "ERROR"
@@ -241,7 +255,7 @@ func (s *StatsResolver) Resolve(ctx context.Context, req *model.Request) (*model
 		entry.Status = resp.RType
 		entry.Reason = resp.Reason
 		if resp.Res != nil && resp.Res.AuthenticatedData {
-			s.dnssec.Add(1)
+			entry.DNSSEC = true
 		}
 		switch resp.RType {
 		case model.ResponseBlocked, model.ResponseRebind:
@@ -251,8 +265,7 @@ func (s *StatsResolver) Resolve(ctx context.Context, req *model.Request) (*model
 			s.cached.Add(1)
 		}
 		if !isBlocked && resp.Res != nil {
-			answerIP = firstPublicAnswerIP(resp.Res)
-			if answerIP != nil {
+			if answerIP := firstPublicAnswerIP(resp.Res); answerIP != nil {
 				entry.AnswerIP = answerIP.String()
 				s.enqueueGeo(answerIP)
 				if info := s.lookupGeo(answerIP.String()); info != nil && info.Code != "" {
@@ -262,80 +275,140 @@ func (s *StatsResolver) Resolve(ctx context.Context, req *model.Request) (*model
 		}
 	}
 
-	s.record(entry, isBlocked, answerIP)
+	s.enqueueEntry(entry)
 	return resp, err
 }
 
-func (s *StatsResolver) record(e QueryEntry, isBlocked bool, answerIP net.IP) {
-	nowMin := time.Now().Unix() / 60
-	root := extractRootDomain(e.Domain)
-
-	s.mu.Lock()
-	defer s.mu.Unlock()
-
-	// 1. Ring buffer for Logs tab
-	s.ring[s.cursor] = e
-	s.cursor = (s.cursor + 1) % len(s.ring)
-	if s.cursor == 0 {
-		s.full = true
+func (s *StatsResolver) enqueueEntry(e QueryEntry) {
+	s.pendMu.Lock()
+	if len(s.pending) >= 2048 {
+		// Safety cap under extreme flood: drop oldest buffered entry rather than spiking RAM.
+		s.pending = s.pending[1:]
 	}
+	s.pending = append(s.pending, e)
+	shouldFlush := len(s.pending) >= pendingFlushBatch
+	s.pendMu.Unlock()
 
-	// 2. Minute timeline bucket (30-min rolling window)
-	slot := int(nowMin % int64(len(s.timeline)))
-	if s.timeline[slot].minuteUnix != nowMin {
-		s.timeline[slot] = minuteBucket{minuteUnix: nowMin}
-	}
-	s.timeline[slot].total++
-	if isBlocked {
-		s.timeline[slot].blocked++
-	}
-
-	// 3. Domain & Reason counters (bounded map growth)
-	if e.Domain != "" {
-		if isBlocked {
-			incBounded(s.blockedDom, e.Domain)
-			reason := strings.TrimSpace(e.Reason)
-			if reason == "" {
-				reason = "Blocklist"
-			}
-			incBounded(s.blockReasons, reason)
-		} else if e.Status != "ERROR" {
-			incBounded(s.resolvedDom, e.Domain)
-		}
-		if root != "" {
-			incBounded(s.rootDomains, root)
-			classifyGAFAM(&s.gafam, root)
+	if shouldFlush {
+		select {
+		case s.flushSig <- struct{}{}:
+		default:
 		}
 	}
+}
 
-	// 4. Devices & Client IPs
-	dev := e.ClientID
-	if dev == "" {
-		dev = "Unidentified devices"
-	}
-	incBounded(s.devices, dev)
+func (s *StatsResolver) writerLoop() {
+	defer s.wg.Done()
+	flushTicker := time.NewTicker(2 * time.Second)
+	pruneTicker := time.NewTicker(30 * time.Minute)
+	defer flushTicker.Stop()
+	defer pruneTicker.Stop()
 
-	if e.ClientIP != "" {
-		incBounded(s.clientIPs, e.ClientIP)
-	}
-
-	// 5. Destination IP /24 -> domain counts for Traffic Destination world map
-	if answerIP != nil && e.Domain != "" {
-		prefix := geoKey(answerIP)
-		if prefix != "" {
-			domMap, ok := s.destByPrefix[prefix]
-			if !ok {
-				if len(s.destByPrefix) < maxGeoEntries {
-					domMap = make(map[string]uint64)
-					s.destByPrefix[prefix] = domMap
-				}
+	for {
+		select {
+		case <-s.stopCh:
+			return
+		case <-s.flushSig:
+			s.flushPending()
+		case <-flushTicker.C:
+			s.flushPending()
+			if s.geoDirty.Swap(false) {
+				s.saveGeoCache()
 			}
-			if domMap != nil {
-				if _, exists := domMap[e.Domain]; exists || len(domMap) < 40 {
-					domMap[e.Domain]++
-				}
-			}
+		case <-pruneTicker.C:
+			s.pruneLogsIfNeeded()
 		}
+	}
+}
+
+func (s *StatsResolver) flushPending() {
+	s.pendMu.Lock()
+	if len(s.pending) == 0 {
+		s.pendMu.Unlock()
+		return
+	}
+	batch := s.pending
+	s.pending = make([]QueryEntry, 0, pendingFlushBatch)
+	s.pendMu.Unlock()
+
+	s.fileMu.Lock()
+	defer s.fileMu.Unlock()
+
+	if err := os.MkdirAll(s.logDir, 0o750); err != nil {
+		log.Printf("[logs] mkdir error: %v", err)
+		return
+	}
+
+	f, err := os.OpenFile(s.logPath, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600)
+	if err != nil {
+		log.Printf("[logs] open error: %v", err)
+		return
+	}
+	bw := bufio.NewWriterSize(f, 32*1024)
+	for i := range batch {
+		b, err := json.Marshal(&batch[i])
+		if err != nil {
+			continue
+		}
+		_, _ = bw.Write(b)
+		_ = bw.WriteByte('\n')
+	}
+	_ = bw.Flush()
+	_ = f.Close()
+}
+
+func (s *StatsResolver) pruneLogsIfNeeded() {
+	s.fileMu.Lock()
+	defer s.fileMu.Unlock()
+
+	fi, err := os.Stat(s.logPath)
+	if err != nil || fi.Size() < maxLogFileBytes {
+		return
+	}
+
+	cutoff := time.Now().Add(-maxLogRetention).UnixMilli()
+	// Also drop the oldest ~25% by byte offset if still over limit after 90-day cutoff.
+	skipBytes := fi.Size() / 4
+
+	src, err := os.Open(s.logPath)
+	if err != nil {
+		return
+	}
+	defer src.Close()
+
+	tmpPath := s.logPath + ".tmp"
+	dst, err := os.OpenFile(tmpPath, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0o600)
+	if err != nil {
+		return
+	}
+
+	bw := bufio.NewWriterSize(dst, 64*1024)
+	scanner := bufio.NewScanner(src)
+	scanner.Buffer(make([]byte, 64*1024), 512*1024)
+
+	var seenBytes int64
+	for scanner.Scan() {
+		line := scanner.Bytes()
+		seenBytes += int64(len(line)) + 1
+		if seenBytes < skipBytes {
+			continue
+		}
+		var e QueryEntry
+		if err := json.Unmarshal(line, &e); err != nil {
+			continue
+		}
+		if e.TimestampMs < cutoff {
+			continue
+		}
+		_, _ = bw.Write(line)
+		_ = bw.WriteByte('\n')
+	}
+	_ = bw.Flush()
+	_ = dst.Close()
+	_ = src.Close()
+
+	if err := os.Rename(tmpPath, s.logPath); err != nil {
+		_ = os.Remove(tmpPath)
 	}
 }
 
@@ -343,21 +416,12 @@ func (s *StatsResolver) Snapshot() StatsSnapshot {
 	var m runtime.MemStats
 	runtime.ReadMemStats(&m)
 
-	s.mu.Lock()
-	var recent []QueryEntry
-	if s.full {
-		recent = make([]QueryEntry, 0, len(s.ring))
-		for i := range len(s.ring) {
-			idx := (s.cursor - 1 - i + len(s.ring)) % len(s.ring)
-			recent = append(recent, s.ring[idx])
-		}
-	} else {
-		recent = make([]QueryEntry, 0, s.cursor)
-		for i := s.cursor - 1; i >= 0; i-- {
-			recent = append(recent, s.ring[i])
-		}
+	var sizeKB float64
+	s.fileMu.RLock()
+	if fi, err := os.Stat(s.logPath); err == nil {
+		sizeKB = float64(fi.Size()) / 1024.0
 	}
-	s.mu.Unlock()
+	s.fileMu.RUnlock()
 
 	return StatsSnapshot{
 		TotalQueries:   s.total.Load(),
@@ -366,55 +430,286 @@ func (s *StatsResolver) Snapshot() StatsSnapshot {
 		ErrorQueries:   s.errors.Load(),
 		HeapMB:         float64(m.HeapAlloc) / 1024 / 1024,
 		Goroutines:     runtime.NumGoroutine(),
-		Recent:         recent,
+		LogSizeKB:      sizeKB,
 	}
 }
 
-func (s *StatsResolver) Analytics() AnalyticsSnapshot {
+// QueryLogs reads paginated logs from newest to oldest directly from VPS disk storage.
+// Constant low RAM regardless of total log size.
+func (s *StatsResolver) QueryLogs(offset, limit int, filter, search, device string, afterTS int64) LogsPage {
+	if limit <= 0 {
+		limit = 50
+	}
+	if limit > 200 {
+		limit = 200
+	}
+	if offset < 0 {
+		offset = 0
+	}
+
+	s.flushPending()
+
+	filter = strings.ToUpper(strings.TrimSpace(filter))
+	search = strings.ToLower(strings.TrimSpace(search))
+	device = strings.TrimSpace(device)
+
+	items := make([]QueryEntry, 0, limit)
+	skipped := 0
+	hasMore := false
+
+	s.fileMu.RLock()
+	_ = readLinesReverse(s.logPath, func(line []byte) bool {
+		var e QueryEntry
+		if err := json.Unmarshal(line, &e); err != nil {
+			return true
+		}
+
+		// Live-poll mode: stop as soon as we reach already-seen timestamps
+		if afterTS > 0 {
+			if e.TimestampMs <= afterTS {
+				return false
+			}
+			if !matchesLogFilter(&e, filter, search, device) {
+				return true
+			}
+			items = append(items, e)
+			return len(items) < limit
+		}
+
+		if !matchesLogFilter(&e, filter, search, device) {
+			return true
+		}
+		if skipped < offset {
+			skipped++
+			return true
+		}
+		if len(items) < limit {
+			items = append(items, e)
+			return true
+		}
+		hasMore = true
+		return false
+	})
+	s.fileMu.RUnlock()
+
+	return LogsPage{
+		Items:   items,
+		Offset:  offset,
+		Limit:   limit,
+		HasMore: hasMore,
+	}
+}
+
+func matchesLogFilter(e *QueryEntry, filter, search, device string) bool {
+	if device != "" && device != "all" {
+		dev := e.ClientID
+		if dev == "" {
+			dev = "Unidentified devices"
+		}
+		if dev != device {
+			return false
+		}
+	}
+
+	switch filter {
+	case "BLOCKED":
+		if e.Status != model.ResponseBlocked && e.Status != model.ResponseRebind {
+			return false
+		}
+	case "CACHED":
+		if e.Status != model.ResponseCached && e.Status != model.ResponseStale {
+			return false
+		}
+	case "RESOLVED":
+		if e.Status != model.ResponseResolved && e.Status != model.ResponseCustomDNS {
+			return false
+		}
+	}
+
+	if search != "" {
+		if !strings.Contains(strings.ToLower(e.Domain), search) &&
+			!strings.Contains(strings.ToLower(e.Reason), search) &&
+			!strings.Contains(strings.ToLower(e.ClientIP), search) &&
+			!strings.Contains(strings.ToLower(e.ClientID), search) &&
+			!strings.Contains(strings.ToLower(e.AnswerIP), search) {
+			return false
+		}
+	}
+	return true
+}
+
+func parseTimeRange(rangeKey string, now time.Time) (normKey string, cutoffMs int64, bucketDur time.Duration, bucketCount int) {
+	switch strings.ToLower(strings.TrimSpace(rangeKey)) {
+	case "30m":
+		return "30m", now.Add(-30 * time.Minute).UnixMilli(), time.Minute, 30
+	case "6h":
+		return "6h", now.Add(-6 * time.Hour).UnixMilli(), 10 * time.Minute, 36
+	case "24h", "1d":
+		return "24h", now.Add(-24 * time.Hour).UnixMilli(), time.Hour, 24
+	case "7d":
+		return "7d", now.Add(-7 * 24 * time.Hour).UnixMilli(), 6 * time.Hour, 28
+	case "30d":
+		return "30d", now.Add(-30 * 24 * time.Hour).UnixMilli(), 24 * time.Hour, 30
+	case "90d", "3m":
+		return "90d", now.Add(-90 * 24 * time.Hour).UnixMilli(), 3 * 24 * time.Hour, 30
+	case "all":
+		return "all", 0, 24 * time.Hour, 30
+	default:
+		return "24h", now.Add(-24 * time.Hour).UnixMilli(), time.Hour, 24
+	}
+}
+
+// Analytics streams persisted disk logs for the requested time window and optional device filter.
+func (s *StatsResolver) Analytics(rangeKey, device string) AnalyticsSnapshot {
 	var m runtime.MemStats
 	runtime.ReadMemStats(&m)
 
-	nowMin := time.Now().Unix() / 60
+	s.flushPending()
 
-	s.mu.Lock()
-	// Build ordered 30-minute timeline
-	tlMap := make(map[int64]minuteBucket, len(s.timeline))
-	for _, b := range s.timeline {
-		if b.minuteUnix > 0 {
-			tlMap[b.minuteUnix] = b
+	now := time.Now()
+	normRange, cutoffMs, bucketDur, bucketCount := parseTimeRange(rangeKey, now)
+	device = strings.TrimSpace(device)
+	if device == "all" {
+		device = ""
+	}
+
+	bucketMs := bucketDur.Milliseconds()
+	endBucketMs := (now.UnixMilli() / bucketMs) * bucketMs
+	startBucketMs := endBucketMs - int64(bucketCount-1)*bucketMs
+
+	timeline := make([]TimelinePoint, bucketCount)
+	for i := range bucketCount {
+		timeline[i].TimestampMs = startBucketMs + int64(i)*bucketMs
+	}
+
+	resolvedDom := make(map[string]uint64)
+	blockedDom := make(map[string]uint64)
+	blockReasons := make(map[string]uint64)
+	devicesMap := make(map[string]uint64)
+	allDevicesSet := make(map[string]struct{})
+	clientIPs := make(map[string]uint64)
+	rootDomains := make(map[string]uint64)
+	destByPrefix := make(map[string]map[string]uint64)
+
+	var (
+		totalQ     uint64
+		blockedQ   uint64
+		cachedQ    uint64
+		errorQ     uint64
+		encryptedQ uint64
+		dnssecQ    uint64
+		gafam      GAFAMStats
+	)
+
+	s.fileMu.RLock()
+	_ = readLinesReverse(s.logPath, func(line []byte) bool {
+		var e QueryEntry
+		if err := json.Unmarshal(line, &e); err != nil {
+			return true
 		}
-	}
-	timeline := make([]TimelinePoint, 0, 30)
-	for i := 29; i >= 0; i-- {
-		minTS := nowMin - int64(i)
-		b := tlMap[minTS]
-		timeline = append(timeline, TimelinePoint{
-			Label:   time.Unix(minTS*60, 0).Format("15:04"),
-			Total:   b.total,
-			Blocked: b.blocked,
-		})
-	}
 
-	resolvedTop := topN(s.resolvedDom, 12)
-	blockedTop := topN(s.blockedDom, 12)
-	reasonsTop := topN(s.blockReasons, 10)
-	devicesTop := topN(s.devices, 10)
-	rootsTop := topN(s.rootDomains, 12)
-	ipsTop := topN(s.clientIPs, 10)
-	gafam := s.gafam
-
-	// Snapshot destination prefix map before releasing lock
-	destSnap := make(map[string]map[string]uint64, len(s.destByPrefix))
-	for p, dm := range s.destByPrefix {
-		cp := make(map[string]uint64, len(dm))
-		for d, c := range dm {
-			cp[d] = c
+		// Stop early when scanning backwards past the requested window (15s skew buffer)
+		if cutoffMs > 0 && e.TimestampMs < cutoffMs-15000 {
+			return false
 		}
-		destSnap[p] = cp
-	}
-	s.mu.Unlock()
+		if cutoffMs > 0 && e.TimestampMs < cutoffMs {
+			return true
+		}
 
-	// Enrich client IPs with GeoIP ISP + City/Country
+		dev := e.ClientID
+		if dev == "" {
+			dev = "Unidentified devices"
+		}
+		allDevicesSet[dev] = struct{}{}
+
+		if device != "" && dev != device {
+			return true
+		}
+
+		totalQ++
+		if e.Protocol == model.ProtoDoT || e.Protocol == model.ProtoDoH {
+			encryptedQ++
+		}
+		if e.DNSSEC {
+			dnssecQ++
+		}
+
+		isBlocked := e.Status == model.ResponseBlocked || e.Status == model.ResponseRebind
+		if isBlocked {
+			blockedQ++
+		} else if e.Status == model.ResponseCached || e.Status == model.ResponseStale {
+			cachedQ++
+		} else if e.Status == "ERROR" {
+			errorQ++
+		}
+
+		// Timeline bucket
+		if e.TimestampMs >= startBucketMs {
+			idx := int((e.TimestampMs - startBucketMs) / bucketMs)
+			if idx >= 0 && idx < bucketCount {
+				timeline[idx].Total++
+				if isBlocked {
+					timeline[idx].Blocked++
+				}
+			}
+		}
+
+		// Domain & reason counters
+		if e.Domain != "" {
+			if isBlocked {
+				incBounded(blockedDom, e.Domain)
+				reason := strings.TrimSpace(e.Reason)
+				if reason == "" {
+					reason = "Blocklist"
+				}
+				incBounded(blockReasons, reason)
+			} else if e.Status != "ERROR" {
+				incBounded(resolvedDom, e.Domain)
+			}
+
+			if root := extractRootDomain(e.Domain); root != "" {
+				incBounded(rootDomains, root)
+				classifyGAFAM(&gafam, root)
+			}
+		}
+
+		incBounded(devicesMap, dev)
+		if e.ClientIP != "" {
+			incBounded(clientIPs, e.ClientIP)
+			if ip := net.ParseIP(e.ClientIP); ip != nil {
+				s.enqueueGeo(ip)
+			}
+		}
+
+		if !isBlocked && e.AnswerIP != "" && e.Domain != "" {
+			if ip := net.ParseIP(e.AnswerIP); ip != nil {
+				s.enqueueGeo(ip)
+				if prefix := geoKey(ip); prefix != "" {
+					dm, ok := destByPrefix[prefix]
+					if !ok && len(destByPrefix) < maxGeoEntries {
+						dm = make(map[string]uint64)
+						destByPrefix[prefix] = dm
+					}
+					if dm != nil {
+						if _, exists := dm[e.Domain]; exists || len(dm) < 40 {
+							dm[e.Domain]++
+						}
+					}
+				}
+			}
+		}
+
+		return true
+	})
+	s.fileMu.RUnlock()
+
+	availDevices := make([]string, 0, len(allDevicesSet))
+	for d := range allDevicesSet {
+		availDevices = append(availDevices, d)
+	}
+	slices.Sort(availDevices)
+
+	ipsTop := topN(clientIPs, 10)
 	ipItems := make([]IPItem, 0, len(ipsTop))
 	for _, item := range ipsTop {
 		ipItem := IPItem{IP: item.Name, Count: item.Count}
@@ -430,9 +725,8 @@ func (s *StatsResolver) Analytics() AnalyticsSnapshot {
 		ipItems = append(ipItems, ipItem)
 	}
 
-	// Aggregate Traffic Destination by Country
 	countryMap := make(map[string]*countryAgg)
-	for prefix, domCounts := range destSnap {
+	for prefix, domCounts := range destByPrefix {
 		info := s.lookupGeoByKey(prefix)
 		if info == nil || info.Code == "" {
 			continue
@@ -473,24 +767,87 @@ func (s *StatsResolver) Analytics() AnalyticsSnapshot {
 	})
 
 	return AnalyticsSnapshot{
-		TotalQueries:     s.total.Load(),
-		BlockedQueries:   s.blocked.Load(),
-		CachedQueries:    s.cached.Load(),
-		ErrorQueries:     s.errors.Load(),
-		EncryptedQueries: s.encrypted.Load(),
-		DNSSECQueries:    s.dnssec.Load(),
+		Range:            normRange,
+		Device:           device,
+		AvailableDevices: availDevices,
+		TotalQueries:     totalQ,
+		BlockedQueries:   blockedQ,
+		CachedQueries:    cachedQ,
+		ErrorQueries:     errorQ,
+		EncryptedQueries: encryptedQ,
+		DNSSECQueries:    dnssecQ,
 		HeapMB:           float64(m.HeapAlloc) / 1024 / 1024,
 		Goroutines:       runtime.NumGoroutine(),
 		Timeline:         timeline,
-		ResolvedDomains:  resolvedTop,
-		BlockedDomains:   blockedTop,
-		BlockReasons:     reasonsTop,
-		Devices:          devicesTop,
+		ResolvedDomains:  topN(resolvedDom, 12),
+		BlockedDomains:   topN(blockedDom, 12),
+		BlockReasons:     topN(blockReasons, 10),
+		Devices:          topN(devicesMap, 10),
 		ClientIPs:        ipItems,
-		RootDomains:      rootsTop,
+		RootDomains:      topN(rootDomains, 12),
 		GAFAM:            gafam,
 		Destinations:     dests,
 	}
+}
+
+// readLinesReverse reads a newline-delimited file from end to start using O(1) RAM.
+func readLinesReverse(path string, fn func(line []byte) bool) error {
+	f, err := os.Open(path)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return nil
+		}
+		return err
+	}
+	defer f.Close()
+
+	fi, err := f.Stat()
+	if err != nil {
+		return err
+	}
+	pos := fi.Size()
+	if pos == 0 {
+		return nil
+	}
+
+	const chunkSize = 32 * 1024
+	buf := make([]byte, chunkSize)
+	var leftover []byte
+
+	for pos > 0 {
+		readLen := int64(chunkSize)
+		if pos < readLen {
+			readLen = pos
+		}
+		pos -= readLen
+		n, err := f.ReadAt(buf[:readLen], pos)
+		if err != nil && err != io.EOF {
+			return err
+		}
+
+		chunk := make([]byte, n+len(leftover))
+		copy(chunk, buf[:n])
+		copy(chunk[n:], leftover)
+
+		end := len(chunk)
+		for i := len(chunk) - 1; i >= 0; i-- {
+			if chunk[i] == '\n' {
+				line := chunk[i+1 : end]
+				if len(line) > 0 {
+					if !fn(line) {
+						return nil
+					}
+				}
+				end = i
+			}
+		}
+		leftover = append([]byte(nil), chunk[:end]...)
+	}
+
+	if len(leftover) > 0 {
+		fn(leftover)
+	}
+	return nil
 }
 
 func incBounded(m map[string]uint64, key string) {
@@ -567,21 +924,55 @@ func classifyGAFAM(g *GAFAMStats, root string) {
 	}
 }
 
-// --- Lightweight Non-Blocking GeoIP Cache (Zero impact on DNS latency) ---
+// --- Persistent Non-Blocking GeoIP Cache ---
 
 func geoKey(ip net.IP) string {
 	if ip == nil || isNonPublic(ip) {
 		return ""
 	}
 	if v4 := ip.To4(); v4 != nil {
-		masked := v4.Mask(net.CIDRMask(24, 32))
-		return masked.String()
+		return v4.Mask(net.CIDRMask(24, 32)).String()
 	}
 	if len(ip) == net.IPv6len {
-		masked := ip.Mask(net.CIDRMask(48, 128))
-		return masked.String()
+		return ip.Mask(net.CIDRMask(48, 128)).String()
 	}
 	return ""
+}
+
+func (s *StatsResolver) loadGeoCache() {
+	data, err := os.ReadFile(s.geoPath)
+	if err != nil {
+		return
+	}
+	var saved map[string]*geoInfo
+	if err := json.Unmarshal(data, &saved); err == nil && saved != nil {
+		s.geoMu.Lock()
+		s.geoCache = saved
+		s.geoMu.Unlock()
+	}
+}
+
+func (s *StatsResolver) saveGeoCache() {
+	s.geoMu.RLock()
+	cp := make(map[string]*geoInfo, len(s.geoCache))
+	for k, v := range s.geoCache {
+		if v != nil && v.Resolved {
+			cp[k] = v
+		}
+	}
+	s.geoMu.RUnlock()
+
+	if len(cp) == 0 {
+		return
+	}
+	data, err := json.Marshal(cp)
+	if err != nil {
+		return
+	}
+	tmp := s.geoPath + ".tmp"
+	if err := os.WriteFile(tmp, data, 0o600); err == nil {
+		_ = os.Rename(tmp, s.geoPath)
+	}
 }
 
 func (s *StatsResolver) enqueueGeo(ip net.IP) {
@@ -601,7 +992,7 @@ func (s *StatsResolver) enqueueGeo(ip net.IP) {
 		s.geoMu.Unlock()
 		return
 	}
-	s.geoCache[key] = &geoInfo{Pending: true}
+	s.geoCache[key] = &geoInfo{}
 	s.geoMu.Unlock()
 
 	select {
@@ -629,43 +1020,55 @@ func (s *StatsResolver) lookupGeoByKey(key string) *geoInfo {
 }
 
 func (s *StatsResolver) geoWorker() {
+	defer s.wg.Done()
 	client := &http.Client{Timeout: 4 * time.Second}
-	limiter := time.NewTicker(1500 * time.Millisecond) // Respect free ip-api.com 45 req/min limit
+	limiter := time.NewTicker(1500 * time.Millisecond)
 	defer limiter.Stop()
 
-	for ipStr := range s.geoQueue {
-		<-limiter.C
-		ip := net.ParseIP(ipStr)
-		key := geoKey(ip)
-		if key == "" {
-			continue
-		}
+	for {
+		select {
+		case <-s.stopCh:
+			return
+		case ipStr := <-s.geoQueue:
+			select {
+			case <-s.stopCh:
+				return
+			case <-limiter.C:
+			}
 
-		resp, err := client.Get("http://ip-api.com/json/" + ipStr + "?fields=status,country,countryCode,city,isp")
-		if err != nil {
-			continue
-		}
-		var data struct {
-			Status      string `json:"status"`
-			Country     string `json:"country"`
-			CountryCode string `json:"countryCode"`
-			City        string `json:"city"`
-			ISP         string `json:"isp"`
-		}
-		err = json.NewDecoder(resp.Body).Decode(&data)
-		_ = resp.Body.Close()
-		if err != nil || data.Status != "success" {
-			continue
-		}
+			ip := net.ParseIP(ipStr)
+			key := geoKey(ip)
+			if key == "" {
+				continue
+			}
 
-		s.geoMu.Lock()
-		s.geoCache[key] = &geoInfo{
-			Code:     data.CountryCode,
-			Country:  data.Country,
-			City:     data.City,
-			ISP:      data.ISP,
-			Resolved: true,
+			resp, err := client.Get("http://ip-api.com/json/" + ipStr + "?fields=status,country,countryCode,city,isp")
+			if err != nil {
+				continue
+			}
+			var data struct {
+				Status      string `json:"status"`
+				Country     string `json:"country"`
+				CountryCode string `json:"countryCode"`
+				City        string `json:"city"`
+				ISP         string `json:"isp"`
+			}
+			err = json.NewDecoder(resp.Body).Decode(&data)
+			_ = resp.Body.Close()
+			if err != nil || data.Status != "success" {
+				continue
+			}
+
+			s.geoMu.Lock()
+			s.geoCache[key] = &geoInfo{
+				Code:     data.CountryCode,
+				Country:  data.Country,
+				City:     data.City,
+				ISP:      data.ISP,
+				Resolved: true,
+			}
+			s.geoMu.Unlock()
+			s.geoDirty.Store(true)
 		}
-		s.geoMu.Unlock()
 	}
 }
