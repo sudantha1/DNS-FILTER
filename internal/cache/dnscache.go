@@ -10,13 +10,16 @@ import (
 	"time"
 )
 
+const staleGracePeriod = 24 * time.Hour
+
 type entry struct {
-	key       string
-	wire      []byte
-	baseTTL   time.Duration
-	expiresAt time.Time
-	hits      uint32
-	elem      *list.Element
+	key        string
+	wire       []byte
+	baseTTL    time.Duration
+	expiresAt  time.Time
+	hits       uint32
+	refreshing bool
+	elem       *list.Element
 }
 
 type shard struct {
@@ -29,11 +32,15 @@ type shard struct {
 type ReloadFunc func(ctx context.Context, key string) ([]byte, time.Duration, bool)
 
 type DNSCache struct {
-	shards     []*shard
-	mask       uint64
-	prefetchOn atomic.Bool
-	prefetched atomic.Uint64
-	reloadFn   ReloadFunc
+	rootCtx      context.Context
+	shards       []*shard
+	mask         uint64
+	prefetchOn   atomic.Bool
+	serveStaleOn atomic.Bool
+	prefetched   atomic.Uint64
+	staleHits    atomic.Uint64
+	reloadFn     ReloadFunc
+	refreshSem   chan struct{}
 }
 
 func shardCount() int {
@@ -42,7 +49,6 @@ func shardCount() int {
 		return 1
 	}
 	n := min(procs*2, 32)
-	// Round up to power of two for fast bitmask indexing.
 	p := 1
 	for p < n {
 		p <<= 1
@@ -50,7 +56,7 @@ func shardCount() int {
 	return p
 }
 
-func NewDNSCache(ctx context.Context, maxItems int, prefetch bool, reloadFn ReloadFunc) *DNSCache {
+func NewDNSCache(ctx context.Context, maxItems int, prefetch, serveStale bool, reloadFn ReloadFunc) *DNSCache {
 	if maxItems <= 0 {
 		maxItems = 10000
 	}
@@ -58,11 +64,14 @@ func NewDNSCache(ctx context.Context, maxItems int, prefetch bool, reloadFn Relo
 	perShard := max(maxItems/sc, 16)
 
 	c := &DNSCache{
-		shards:   make([]*shard, sc),
-		mask:     uint64(sc - 1),
-		reloadFn: reloadFn,
+		rootCtx:    ctx,
+		shards:     make([]*shard, sc),
+		mask:       uint64(sc - 1),
+		reloadFn:   reloadFn,
+		refreshSem: make(chan struct{}, 32), // cap concurrent background refreshes
 	}
 	c.prefetchOn.Store(prefetch)
+	c.serveStaleOn.Store(serveStale)
 
 	for i := range sc {
 		c.shards[i] = &shard{
@@ -76,9 +85,8 @@ func NewDNSCache(ctx context.Context, maxItems int, prefetch bool, reloadFn Relo
 	return c
 }
 
-func (c *DNSCache) SetPrefetch(enabled bool) {
-	c.prefetchOn.Store(enabled)
-}
+func (c *DNSCache) SetPrefetch(enabled bool)   { c.prefetchOn.Store(enabled) }
+func (c *DNSCache) SetServeStale(enabled bool) { c.serveStaleOn.Store(enabled) }
 
 func (c *DNSCache) SetMaxItems(maxItems int) {
 	if maxItems <= 0 {
@@ -104,7 +112,10 @@ func (c *DNSCache) getShard(key string) *shard {
 	return c.shards[h.Sum64()&c.mask]
 }
 
-func (c *DNSCache) Get(key string) (wire []byte, remaining time.Duration, baseTTL time.Duration, ok bool) {
+// Get returns (wire, remainingTTL, baseTTL, isStale, found).
+// When Serve-Stale is enabled, expired entries within staleGracePeriod are returned
+// immediately (0.0ms) while a deduplicated background refresh updates them.
+func (c *DNSCache) Get(key string) (wire []byte, remaining time.Duration, baseTTL time.Duration, stale bool, ok bool) {
 	s := c.getShard(key)
 	now := time.Now()
 
@@ -112,23 +123,51 @@ func (c *DNSCache) Get(key string) (wire []byte, remaining time.Duration, baseTT
 	e, found := s.items[key]
 	if !found {
 		s.mu.Unlock()
-		return nil, 0, 0, false
+		return nil, 0, 0, false, false
 	}
 
 	rem := e.expiresAt.Sub(now)
 	if rem <= 0 {
+		if c.serveStaleOn.Load() && now.Sub(e.expiresAt) < staleGracePeriod {
+			wireCopy := e.wire
+			base := e.baseTTL
+			needRefresh := !e.refreshing && c.reloadFn != nil
+			if needRefresh {
+				e.refreshing = true
+			}
+			s.lru.MoveToFront(e.elem)
+			s.mu.Unlock()
+
+			c.staleHits.Add(1)
+			if needRefresh {
+				c.triggerRefresh(key)
+			}
+			return wireCopy, 0, base, true, true
+		}
+
 		s.removeLocked(e)
 		s.mu.Unlock()
-		return nil, 0, 0, false
+		return nil, 0, 0, false, false
 	}
 
 	e.hits++
 	s.lru.MoveToFront(e.elem)
-	wireCopy := e.wire // immutable slice
+	wireCopy := e.wire
 	base := e.baseTTL
+
+	// Proactive background refresh when entry is in the final 15% of its TTL
+	needPrefetch := c.prefetchOn.Load() && c.reloadFn != nil && !e.refreshing &&
+		e.hits >= 2 && rem <= max(5*time.Second, e.baseTTL/6)
+	if needPrefetch {
+		e.refreshing = true
+		e.hits = 0
+	}
 	s.mu.Unlock()
 
-	return wireCopy, rem, base, true
+	if needPrefetch {
+		c.triggerRefresh(key)
+	}
+	return wireCopy, rem, base, false, true
 }
 
 func (c *DNSCache) Put(key string, wire []byte, ttl time.Duration) {
@@ -143,6 +182,7 @@ func (c *DNSCache) Put(key string, wire []byte, ttl time.Duration) {
 		e.wire = wire
 		e.baseTTL = ttl
 		e.expiresAt = exp
+		e.refreshing = false
 		s.lru.MoveToFront(e.elem)
 		s.mu.Unlock()
 		return
@@ -182,8 +222,39 @@ func (c *DNSCache) Count() int {
 	return total
 }
 
-func (c *DNSCache) PrefetchedCount() uint64 {
-	return c.prefetched.Load()
+func (c *DNSCache) PrefetchedCount() uint64 { return c.prefetched.Load() }
+func (c *DNSCache) StaleHitsCount() uint64  { return c.staleHits.Load() }
+
+func (c *DNSCache) triggerRefresh(key string) {
+	select {
+	case c.refreshSem <- struct{}{}:
+	default:
+		// Semaphore full: reset refreshing flag so a later query can try again
+		c.clearRefreshing(key)
+		return
+	}
+
+	go func() {
+		defer func() { <-c.refreshSem }()
+		pCtx, cancel := context.WithTimeout(c.rootCtx, 4*time.Second)
+		defer cancel()
+
+		if wire, ttl, ok := c.reloadFn(pCtx, key); ok {
+			c.Put(key, wire, ttl)
+			c.prefetched.Add(1)
+			return
+		}
+		c.clearRefreshing(key)
+	}()
+}
+
+func (c *DNSCache) clearRefreshing(key string) {
+	s := c.getShard(key)
+	s.mu.Lock()
+	if e, found := s.items[key]; found {
+		e.refreshing = false
+	}
+	s.mu.Unlock()
 }
 
 func (s *shard) evictOldestLocked() {
@@ -200,7 +271,7 @@ func (s *shard) removeLocked(e *entry) {
 }
 
 func (c *DNSCache) cleanupLoop(ctx context.Context) {
-	ticker := time.NewTicker(5 * time.Second)
+	ticker := time.NewTicker(10 * time.Second)
 	defer ticker.Stop()
 
 	for {
@@ -208,14 +279,15 @@ func (c *DNSCache) cleanupLoop(ctx context.Context) {
 		case <-ctx.Done():
 			return
 		case <-ticker.C:
-			c.sweep(ctx)
+			c.sweep()
 		}
 	}
 }
 
-func (c *DNSCache) sweep(ctx context.Context) {
+func (c *DNSCache) sweep() {
 	now := time.Now()
-	prefetch := c.prefetchOn.Load() && c.reloadFn != nil
+	staleOn := c.serveStaleOn.Load()
+	prefetchOn := c.prefetchOn.Load() && c.reloadFn != nil
 	var toPrefetch []string
 
 	for _, s := range c.shards {
@@ -223,12 +295,13 @@ func (c *DNSCache) sweep(ctx context.Context) {
 		for _, e := range s.items {
 			rem := e.expiresAt.Sub(now)
 			if rem <= 0 {
-				if prefetch && e.hits >= 3 {
-					toPrefetch = append(toPrefetch, e.key)
+				if !staleOn || now.Sub(e.expiresAt) >= staleGracePeriod {
+					s.removeLocked(e)
 				}
-				s.removeLocked(e)
-			} else if prefetch && e.hits >= 3 && rem <= 5*time.Second {
-				// Refresh popular domains right before they expire for 0ms hits.
+				continue
+			}
+			if prefetchOn && !e.refreshing && e.hits >= 2 && rem <= 10*time.Second {
+				e.refreshing = true
 				e.hits = 0
 				toPrefetch = append(toPrefetch, e.key)
 			}
@@ -236,19 +309,7 @@ func (c *DNSCache) sweep(ctx context.Context) {
 		s.mu.Unlock()
 	}
 
-	// Cap concurrent prefetch reloads per sweep to keep VPS CPU calm.
-	if len(toPrefetch) > 16 {
-		toPrefetch = toPrefetch[:16]
-	}
 	for _, key := range toPrefetch {
-		k := key
-		go func() {
-			pCtx, cancel := context.WithTimeout(ctx, 4*time.Second)
-			defer cancel()
-			if wire, ttl, ok := c.reloadFn(pCtx, k); ok {
-				c.Put(k, wire, ttl)
-				c.prefetched.Add(1)
-			}
-		}()
+		c.triggerRefresh(key)
 	}
 }
