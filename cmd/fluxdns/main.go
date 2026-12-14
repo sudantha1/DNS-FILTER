@@ -27,12 +27,15 @@ func main() {
 	}
 
 	stats := resolver.NewStatsResolver(200)
+	rateLimit := resolver.NewRateLimitResolver(rootCtx, store)
+	customDNS := resolver.NewCustomDNSResolver(store)
+	rebinding := resolver.NewRebindingResolver(store)
 	blocking := resolver.NewBlockingResolver(rootCtx, store, "./data/lists")
 	caching := resolver.NewCachingResolver(rootCtx, store)
 	upstream := resolver.NewUpstreamResolver(store)
 
-	// Milestone 3 Pipeline: Stats -> Blocking -> Caching -> Upstream
-	chain := resolver.Chain(stats, blocking, caching, upstream)
+	// Full Production Pipeline
+	chain := resolver.Chain(stats, rateLimit, customDNS, rebinding, blocking, caching, upstream)
 
 	srv, err := server.New(store, chain, stats, blocking, caching)
 	if err != nil {
