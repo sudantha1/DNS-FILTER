@@ -4,8 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>FluxDNS</title>
-<script src="https://cdn.jsdelivr.net/npm/d3-geo@3/dist/d3-geo.min.js" defer></script>
-<script src="https://cdn.jsdelivr.net/npm/topojson-client@3/dist/topojson-client.min.js" defer></script>
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 2L4 5v6.09c0 5.05 3.41 9.76 8 10.91 4.59-1.15 8-5.86 8-10.91V5l-8-3z' fill='%232563eb'/%3E%3C/svg%3E">
 <style>
   :root {
     --bg:#121417; --surface:#181b20; --surface-2:#1f2329; --border:#2a2f37;
@@ -27,49 +26,53 @@
   /* Topbar & NextDNS-style Tabs */
   #appView { display:none; }
   .topbar { background:var(--surface); border-bottom:1px solid var(--border); position:sticky; top:0; z-index:40; }
-  .topbar-inner { max-width:1120px; margin:auto; padding:14px 20px 0; }
-  .brand-row { display:flex; align-items:center; justify-content:space-between; gap:12px; margin-bottom:12px; flex-wrap:wrap; }
-  .brand-left { display:flex; align-items:center; gap:14px; }
-  .brand { display:flex; align-items:center; gap:8px; font-size:1.2rem; font-weight:700; letter-spacing:-.2px; }
-  .profile-pill { background:var(--surface-2); border:1px solid var(--border); color:var(--text); padding:5px 12px; border-radius:7px; font-size:.82rem; font-weight:500; }
-  .brand-right { display:flex; align-items:center; gap:10px; }
-  .ram-pill { font-size:.76rem; color:var(--green); background:rgba(34,197,94,.1); border:1px solid rgba(34,197,94,.28); padding:4px 10px; border-radius:99px; font-family:monospace; }
-  .user-btn { background:var(--surface-2); border:1px solid var(--border); color:var(--text); padding:6px 12px; border-radius:7px; font-size:.82rem; cursor:pointer; }
-  .user-btn:hover { border-color:var(--blue-l); }
+  .topbar-inner { max-width:1120px; margin:auto; padding:12px 18px 0; }
+  .brand-row { display:flex; align-items:center; justify-content:space-between; gap:10px; margin-bottom:10px; flex-wrap:wrap; }
+  .brand-left { display:flex; align-items:center; gap:12px; }
+  .brand { display:flex; align-items:center; gap:8px; font-size:1.18rem; font-weight:700; letter-spacing:-.2px; }
+  .profile-pill { background:var(--surface-2); border:1px solid var(--border); color:var(--text); padding:4px 11px; border-radius:7px; font-size:.8rem; font-weight:500; }
+  .brand-right { display:flex; align-items:center; gap:8px; }
+  .ram-pill { font-size:.75rem; color:var(--green); background:rgba(34,197,94,.1); border:1px solid rgba(34,197,94,.28); padding:4px 10px; border-radius:99px; font-family:monospace; }
+  .user-btn { background:var(--surface-2); border:1px solid var(--border); color:var(--text); padding:5px 11px; border-radius:7px; font-size:.8rem; cursor:pointer; transition:.15s; }
+  .user-btn:hover { border-color:var(--red); color:#fca5a5; }
 
-  .nav-tabs { display:flex; gap:4px; overflow-x:auto; scrollbar-width:none; }
-  .nav-tabs::-webkit-scrollbar { display:none; }
-  .nav-tab { background:transparent; border:1px solid transparent; border-bottom:none; color:var(--blue-l); padding:9px 15px; border-radius:8px 8px 0 0; cursor:pointer; font-size:.88rem; font-weight:500; white-space:nowrap; transition:.15s; }
+  .nav-tabs { display:flex; gap:2px; overflow-x:auto; scrollbar-width:thin; }
+  .nav-tabs::-webkit-scrollbar { height:3px; }
+  .nav-tabs::-webkit-scrollbar-thumb { background:var(--border); border-radius:99px; }
+  .nav-tab { background:transparent; border:1px solid transparent; border-bottom:none; color:var(--blue-l); padding:8px 12px; border-radius:8px 8px 0 0; cursor:pointer; font-size:.85rem; font-weight:500; white-space:nowrap; transition:.15s; }
   .nav-tab:hover { color:#93c5fd; }
   .nav-tab.active { background:var(--bg); border-color:var(--border); color:var(--text); position:relative; top:1px; }
 
   /* Main Container */
-  .main { max-width:1120px; margin:24px auto 60px; padding:0 20px; }
+  .main { max-width:1120px; margin:22px auto 60px; padding:0 18px; }
   .panel { display:none; }
   .panel.active { display:block; }
 
   /* Cards & Grids */
   .card { background:var(--surface); border:1px solid var(--border); border-radius:10px; overflow:hidden; margin-bottom:18px; }
-  .card-head { padding:16px 20px; border-bottom:1px solid var(--border); display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; }
-  .card-title { font-size:1.05rem; font-weight:600; }
-  .card-desc { font-size:.83rem; color:var(--muted); margin-top:3px; }
-  .card-body { padding:18px 20px; }
+  .card-head { padding:15px 18px; border-bottom:1px solid var(--border); display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; }
+  .card-title { font-size:1.02rem; font-weight:600; }
+  .card-desc { font-size:.82rem; color:var(--muted); margin-top:3px; }
+  .card-body { padding:18px; }
   .grid2 { display:grid; grid-template-columns:1fr 1fr; gap:18px; margin-bottom:18px; }
   .grid3 { display:grid; grid-template-columns:repeat(3,1fr); gap:16px; margin-bottom:18px; }
-  .kpi-card { background:var(--surface); border:1px solid var(--border); border-radius:10px; padding:24px 18px; text-align:center; }
+  .kpi-card { background:var(--surface); border:1px solid var(--border); border-radius:10px; padding:22px 16px; text-align:center; }
   .kpi-num { font-size:2rem; font-weight:700; letter-spacing:-.5px; }
   .kpi-sub { font-size:.82rem; color:var(--muted); margin-top:4px; }
 
-  /* List Rows (NextDNS style) */
-  .list-row { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:12px 20px; border-bottom:1px solid var(--border); }
+  /* List Rows & Real App/Favicon Icons */
+  .list-row { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:11px 18px; border-bottom:1px solid var(--border); }
   .list-row:last-child { border-bottom:none; }
-  .list-row.blocked-row { border-left:3px solid var(--red); padding-left:17px; }
+  .list-row.blocked-row { border-left:3px solid var(--red); padding-left:15px; }
   .row-left { display:flex; align-items:center; gap:10px; min-width:0; }
   .row-main { font-weight:500; word-break:break-all; }
-  .row-meta { font-size:.78rem; color:var(--muted); margin-top:2px; }
+  .row-meta { font-size:.78rem; color:var(--muted); margin-top:2px; display:flex; align-items:center; gap:6px; flex-wrap:wrap; }
   .row-val { color:var(--muted); font-variant-numeric:tabular-nums; font-size:.88rem; white-space:nowrap; }
-  .dom-icon { width:20px; height:20px; border-radius:5px; display:inline-flex; align-items:center; justify-content:center; font-size:.7rem; font-weight:700; flex-shrink:0; background:var(--surface-2); color:#cbd5e1; border:1px solid var(--border); }
-  .icon-btn { background:transparent; border:none; color:var(--muted); cursor:pointer; font-size:1.1rem; padding:4px 8px; border-radius:6px; }
+  .icon-box { width:22px; height:22px; border-radius:6px; display:inline-flex; align-items:center; justify-content:center; flex-shrink:0; overflow:hidden; background:var(--surface-2); position:relative; }
+  .icon-box img { width:20px; height:20px; object-fit:contain; border-radius:4px; display:block; }
+  .icon-fallback { width:22px; height:22px; border-radius:6px; display:inline-flex; align-items:center; justify-content:center; font-size:.72rem; font-weight:700; color:#fff; flex-shrink:0; }
+  .flag-img { width:16px; height:12px; object-fit:cover; border-radius:2px; vertical-align:-1px; display:inline-block; flex-shrink:0; }
+  .icon-btn { background:transparent; border:none; color:var(--muted); cursor:pointer; font-size:1.15rem; padding:4px 8px; border-radius:6px; }
   .icon-btn:hover { color:var(--red); background:rgba(239,68,68,.1); }
 
   /* Forms & Buttons */
@@ -77,14 +80,28 @@
   input,select,textarea { width:100%; background:#0e1013; color:var(--text); border:1px solid var(--border); border-radius:8px; padding:9px 12px; font-size:.88rem; outline:none; }
   input:focus,select:focus,textarea:focus { border-color:var(--blue-l); }
   textarea { min-height:96px; font-family:ui-monospace,SFMono-Regular,Menlo,monospace; font-size:.83rem; }
-  .btn { background:var(--blue); color:#fff; border:none; padding:9px 16px; border-radius:7px; font-weight:600; font-size:.83rem; cursor:pointer; letter-spacing:.2px; display:inline-flex; align-items:center; gap:6px; }
+  .btn { background:var(--blue); color:#fff; border:none; padding:9px 16px; border-radius:7px; font-weight:600; font-size:.83rem; cursor:pointer; letter-spacing:.2px; display:inline-flex; align-items:center; gap:6px; transition:.15s; }
   .btn:hover { background:#1d4ed8; }
-  .btn-sec { background:var(--surface-2); color:var(--text); border:1px solid var(--border); padding:8px 14px; border-radius:7px; font-weight:600; font-size:.82rem; cursor:pointer; }
+  .btn-sec { background:var(--surface-2); color:var(--text); border:1px solid var(--border); padding:8px 14px; border-radius:7px; font-weight:600; font-size:.82rem; cursor:pointer; transition:.15s; }
   .btn-sec:hover { border-color:var(--muted); }
+  .btn-sec.copied { background:rgba(34,197,94,.16); border-color:var(--green); color:#4ade80; }
   .btn-danger { background:rgba(239,68,68,.14); color:#fca5a5; border:1px solid rgba(239,68,68,.3); padding:8px 14px; border-radius:7px; font-weight:600; font-size:.82rem; cursor:pointer; }
   .btn-olive { background:#84cc16; color:#0f172a; border:none; padding:9px 16px; border-radius:7px; font-weight:700; font-size:.82rem; cursor:pointer; }
   .btn-sm { padding:5px 11px; font-size:.76rem; }
   .btn-row { display:flex; gap:10px; flex-wrap:wrap; margin-top:14px; align-items:center; }
+
+  /* Preset Highlight Buttons */
+  .preset-bar { display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
+  .preset-btn {
+    background:var(--surface-2); color:var(--muted); border:1px solid var(--border);
+    padding:7px 13px; border-radius:8px; font-size:.8rem; font-weight:600; cursor:pointer;
+    display:inline-flex; align-items:center; gap:6px; transition:.18s;
+  }
+  .preset-btn:hover { border-color:var(--blue-l); color:var(--text); }
+  .preset-btn.active {
+    background:rgba(34,197,94,.16); color:#4ade80; border:1.5px solid var(--green);
+    box-shadow:0 0 14px rgba(34,197,94,.22);
+  }
 
   /* Toggle Switch */
   .switch { position:relative; display:inline-block; width:42px; height:23px; flex-shrink:0; }
@@ -113,34 +130,35 @@
   .legend-item { display:flex; align-items:center; gap:8px; font-size:.84rem; margin:6px 0; }
   .legend-dot { width:9px; height:9px; border-radius:50%; flex-shrink:0; }
 
-  #mapBox { position:relative; width:100%; min-height:360px; display:flex; align-items:center; justify-content:center; }
-  #worldSvg { width:100%; height:auto; max-height:460px; display:block; }
-  #worldSvg path { stroke:#334155; stroke-width:.55; transition:fill .15s; cursor:pointer; }
-  #worldSvg path:hover { stroke:#93c5fd; stroke-width:1.1; }
+  #mapBox { position:relative; width:100%; min-height:330px; display:flex; align-items:center; justify-content:center; }
+  #worldSvg { width:100%; height:auto; max-height:440px; display:block; }
+  #worldSvg path { stroke:#334155; stroke-width:.55; transition:fill .15s, stroke .15s; cursor:pointer; }
+  #worldSvg path:hover, #worldSvg path.hl { stroke:#93c5fd; stroke-width:1.25; filter:brightness(1.22); }
   #mapTooltip {
     position:fixed; pointer-events:none; display:none; z-index:99;
     background:#1e232a; border:1px solid #3b4452; border-radius:8px;
-    padding:12px 14px; min-width:190px; box-shadow:0 12px 30px rgba(0,0,0,.6);
+    padding:12px 14px; min-width:195px; box-shadow:0 12px 30px rgba(0,0,0,.65);
   }
-  .tt-country { font-weight:700; font-size:.92rem; margin-bottom:2px; }
+  .tt-country { font-weight:700; font-size:.92rem; margin-bottom:2px; display:flex; align-items:center; gap:7px; }
   .tt-count { font-size:.82rem; color:var(--muted); margin-bottom:8px; }
   .tt-head { font-size:.7rem; font-weight:700; color:var(--blue-l); letter-spacing:.5px; margin-bottom:4px; }
   .tt-dom { font-size:.78rem; color:#e2e8f0; line-height:1.5; }
   .country-chips { display:flex; flex-wrap:wrap; gap:8px; margin-top:14px; }
-  .c-chip { background:var(--surface-2); border:1px solid var(--border); padding:5px 10px; border-radius:7px; font-size:.8rem; display:inline-flex; gap:6px; align-items:center; }
+  .c-chip { background:var(--surface-2); border:1px solid var(--border); padding:6px 11px; border-radius:7px; font-size:.8rem; display:inline-flex; gap:7px; align-items:center; cursor:pointer; transition:.15s; }
+  .c-chip:hover { border-color:var(--blue-l); background:#252b34; }
 
   /* Setup Endpoints */
-  .ep-row { display:flex; justify-content:space-between; align-items:center; padding:12px 20px; border-bottom:1px solid var(--border); gap:12px; }
+  .ep-row { display:flex; justify-content:space-between; align-items:center; padding:12px 18px; border-bottom:1px solid var(--border); gap:12px; }
   .ep-row:last-child { border-bottom:none; }
-  .ep-val { font-family:ui-monospace,monospace; font-size:.86rem; color:#e2e8f0; display:flex; align-items:center; gap:8px; word-break:break-all; }
-  .status-banner { display:flex; align-items:center; gap:12px; padding:16px 20px; background:var(--surface); border:1px solid var(--border); border-radius:10px; margin-bottom:18px; }
+  .ep-val { font-family:ui-monospace,monospace; font-size:.85rem; color:#e2e8f0; display:flex; align-items:center; gap:8px; word-break:break-all; }
+  .status-banner { display:flex; align-items:center; gap:12px; padding:15px 18px; background:var(--surface); border:1px solid var(--border); border-radius:10px; margin-bottom:18px; }
   .dot-ok { width:10px; height:10px; border-radius:50%; background:var(--green); box-shadow:0 0 10px var(--green); flex-shrink:0; }
 
   /* Modal */
   .modal-bg { position:fixed; inset:0; background:rgba(0,0,0,.72); display:none; align-items:center; justify-content:center; z-index:80; padding:16px; }
   .modal-bg.open { display:flex; }
   .modal { background:var(--surface); border:1px solid var(--border); border-radius:12px; width:100%; max-width:560px; max-height:85vh; display:flex; flex-direction:column; overflow:hidden; box-shadow:0 24px 60px rgba(0,0,0,.65); }
-  .modal-head { padding:16px 20px; border-bottom:1px solid var(--border); display:flex; justify-content:space-between; align-items:center; font-size:1.05rem; font-weight:600; }
+  .modal-head { padding:15px 18px; border-bottom:1px solid var(--border); display:flex; justify-content:space-between; align-items:center; font-size:1.05rem; font-weight:600; }
   .modal-body { overflow-y:auto; }
 
   /* Logs Table */
@@ -162,8 +180,8 @@
 
   @media(max-width:780px){
     .grid2,.grid3 { grid-template-columns:1fr; }
-    .topbar-inner { padding:12px 14px 0; }
-    .main { padding:0 14px; }
+    .topbar-inner { padding:10px 12px 0; }
+    .main { padding:0 12px; }
   }
 </style>
 </head>
@@ -195,14 +213,14 @@
       <div class="brand-row">
         <div class="brand-left">
           <div class="brand">
-            <svg width="24" height="24" viewBox="0 0 24 24" fill="none"><path d="M12 2L4 5v6.09c0 5.05 3.41 9.76 8 10.91 4.59-1.15 8-5.86 8-10.91V5l-8-3z" fill="#2563eb"/></svg>
+            <svg width="23" height="23" viewBox="0 0 24 24" fill="none"><path d="M12 2L4 5v6.09c0 5.05 3.41 9.76 8 10.91 4.59-1.15 8-5.86 8-10.91V5l-8-3z" fill="#2563eb"/></svg>
             <span>FluxDNS</span>
           </div>
           <span class="profile-pill" id="profilePill">Private DNS Engine</span>
         </div>
         <div class="brand-right">
           <span class="ram-pill" id="ramBadge">RAM: -- MB</span>
-          <button class="user-btn" id="logoutBtn" style="display:none" onclick="doLogout()">Logout</button>
+          <button type="button" class="user-btn" id="logoutBtn" style="display:none" onclick="doLogout()">Logout</button>
         </div>
       </div>
       <div class="nav-tabs">
@@ -227,7 +245,7 @@
         <div class="dot-ok"></div>
         <div>
           <div style="font-weight:600">FluxDNS is running and filtering queries</div>
-          <div style="font-size:.82rem;color:var(--muted)" id="setupBannerSub">Ultra-low latency DNS-over-TLS (DoT), DNS-over-HTTPS (DoH) and UDP/TCP active.</div>
+          <div style="font-size:.82rem;color:var(--muted)">Ultra-low latency DNS-over-TLS (DoT), DNS-over-HTTPS (DoH) and UDP/TCP active.</div>
         </div>
       </div>
 
@@ -236,10 +254,10 @@
           <div class="card-head">
             <div><div class="card-title">Endpoints</div><div class="card-desc">Configure your phone, browser, or router with these endpoints.</div></div>
           </div>
-          <div class="ep-row"><span style="color:var(--muted)">DNS-over-TLS (Android Private DNS)</span><div class="ep-val"><span id="epDoT">Not configured</span><button class="btn-sec btn-sm" onclick="copyText('epDoT')">Copy</button></div></div>
-          <div class="ep-row"><span style="color:var(--muted)">DNS-over-HTTPS (DoH)</span><div class="ep-val"><span id="epDoH">--</span><button class="btn-sec btn-sm" onclick="copyText('epDoH')">Copy</button></div></div>
-          <div class="ep-row"><span style="color:var(--muted)">DNS Server (UDP/TCP)</span><div class="ep-val"><span id="epDNS">--</span><button class="btn-sec btn-sm" onclick="copyText('epDNS')">Copy</button></div></div>
-          <div class="ep-row"><span style="color:var(--muted)">Your Current IP</span><div class="ep-val" id="epClientIP">--</div></div>
+          <div class="ep-row"><span style="color:var(--muted)">DNS-over-TLS (Android Private DNS)</span><div class="ep-val"><span id="epDoT">Not configured</span><button type="button" class="btn-sec btn-sm" onclick="copyText('epDoT', this)">Copy</button></div></div>
+          <div class="ep-row"><span style="color:var(--muted)">DNS-over-HTTPS (DoH)</span><div class="ep-val"><span id="epDoH">--</span><button type="button" class="btn-sec btn-sm" onclick="copyText('epDoH', this)">Copy</button></div></div>
+          <div class="ep-row"><span style="color:var(--muted)">DNS Server (UDP/TCP)</span><div class="ep-val"><span id="epDNS">--</span><button type="button" class="btn-sec btn-sm" onclick="copyText('epDNS', this)">Copy</button></div></div>
+          <div class="ep-row"><span style="color:var(--muted)">Your Current IP</span><div class="ep-val"><span id="epClientIP">--</span><button type="button" class="btn-sec btn-sm" onclick="copyText('epClientIP', this)">Copy</button></div></div>
         </div>
 
         <div class="card">
@@ -270,7 +288,7 @@
       <div class="card">
         <div class="card-head"><div><div class="card-title">Setup Guide</div><div class="card-desc">Quick instructions for your devices.</div></div></div>
         <div class="list-row">
-          <div><div class="row-main">Android 9+ (Private DNS)</div><div class="row-meta">Settings &rarr; Network &amp; internet &rarr; Private DNS &rarr; Private DNS provider hostname &rarr; enter your DoT hostname (e.g. <code id="guideHost">dns.yourdomain.com</code>). Tip: Use <code>phone.dns.yourdomain.com</code> to identify devices in Analytics.</div></div>
+          <div><div class="row-main">Android 9+ (Private DNS)</div><div class="row-meta">Settings &rarr; Network &amp; internet &rarr; Private DNS &rarr; Private DNS provider hostname &rarr; enter <code id="guideHost">dns.yourdomain.com</code>.</div></div>
         </div>
         <div class="list-row">
           <div><div class="row-main">Chrome / Edge / Brave (Secure DNS)</div><div class="row-meta">Settings &rarr; Privacy &amp; security &rarr; Security &rarr; Use secure DNS &rarr; Custom &rarr; paste your DNS-over-HTTPS URL.</div></div>
@@ -291,7 +309,7 @@
           <label class="switch"><input type="checkbox" id="tThreatPhish" onchange="toggleThreatList('https://phishing.army/download/phishing_army_blocklist.txt', this.checked)"><span class="slider"></span></label>
         </div>
         <div class="list-row">
-          <div><div class="row-main">DNS Rebinding Protection</div><div class="row-meta">Prevents attackers from taking control of your local router/devices via public domains resolving to private IPs (192.168.x.x / 127.0.0.1).</div></div>
+          <div><div class="row-main">DNS Rebinding Protection</div><div class="row-meta">Prevents attackers from reaching your local router/devices via public domains resolving to private IPs (192.168.x.x / 127.0.0.1).</div></div>
           <label class="switch"><input type="checkbox" id="fRebind" onchange="saveConfig()"><span class="slider"></span></label>
         </div>
       </div>
@@ -386,7 +404,7 @@
       </div>
 
       <div class="card">
-        <div class="list-row" style="padding:18px 20px">
+        <div class="list-row" style="padding:18px">
           <div><div class="row-main" style="font-size:1rem">SafeSearch</div><div class="row-meta">Filter explicit results on Google, Bing, DuckDuckGo, and YouTube Restricted Mode.</div></div>
           <label class="switch"><input type="checkbox" id="fSafeSearch" onchange="saveConfig()"><span class="slider"></span></label>
         </div>
@@ -422,7 +440,7 @@
     </div>
 
     <!-- ==================== 7. ANALYTICS TAB ==================== -->
-    <div id="tab-analytics" class="panel">
+    <div id="tab-analytics" class="panel active">
       <div class="grid3">
         <div class="kpi-card"><div class="kpi-num" id="aTotal">0</div><div class="kpi-sub">queries</div></div>
         <div class="kpi-card"><div class="kpi-num" style="color:var(--red)" id="aBlocked">0</div><div class="kpi-sub">blocked queries</div></div>
@@ -505,7 +523,7 @@
       </div>
 
       <div class="card">
-        <div class="card-head"><div><div class="card-title">Traffic Destination</div><div class="card-desc">Estimated destination countries based on resolved DNS answers (hover over any highlighted country).</div></div></div>
+        <div class="card-head"><div><div class="card-title">Traffic Destination</div><div class="card-desc">Estimated destination countries based on resolved DNS answers (hover over any country).</div></div></div>
         <div class="card-body">
           <div id="mapBox"><div style="color:var(--muted)">Loading world map...</div></div>
           <div class="country-chips" id="destChips"></div>
@@ -536,7 +554,10 @@
       <div class="card">
         <div class="card-head">
           <div><div class="card-title">Upstreams &amp; EDNS Client Subnet (ECS)</div><div class="card-desc">Configure fast upstream resolvers and nearest-CDN routing.</div></div>
-          <button class="btn-sec btn-sm" onclick="setECSUpstreams()">Use ECS-Fast Preset</button>
+          <div class="preset-bar">
+            <button type="button" class="preset-btn" id="btnPresetECS" onclick="applyUpstreamPreset('ecs')">&#9889; Use ECS-Fast Preset</button>
+            <button type="button" class="preset-btn" id="btnPresetPrivacy" onclick="applyUpstreamPreset('privacy')">&#128737; Privacy Preset (CF + Quad9)</button>
+          </div>
         </div>
         <div class="card-body">
           <div class="grid2" style="margin-bottom:0">
@@ -550,12 +571,12 @@
             <div><label style="margin-top:0">Upstream Timeout (sec)</label><input type="number" id="fTimeout" min="1" max="30"></div>
           </div>
           <label>Upstream DNS Servers (one per line: https://..., tls://..., IP:53)</label>
-          <textarea id="fUpstreams"></textarea>
+          <textarea id="fUpstreams" oninput="updatePresetHighlight()"></textarea>
 
           <div class="grid3" style="margin-top:10px;margin-bottom:0">
             <div>
               <label>EDNS Client Subnet (ECS)</label>
-              <select id="fECSEnabled"><option value="true">Enabled (Nearest CDN)</option><option value="false">Disabled</option></select>
+              <select id="fECSEnabled" onchange="updatePresetHighlight()"><option value="true">Enabled (Nearest CDN)</option><option value="false">Disabled</option></select>
             </div>
             <div>
               <label>ECS Mask (IPv4 / IPv6)</label>
@@ -659,19 +680,19 @@ const BLOCKLIST_CATALOG = [
 ];
 
 const APP_CATALOG = [
-  { id:'tiktok', name:'TikTok', color:'#fe2c55', letter:'T' },
-  { id:'x', name:'X (Twitter)', color:'#111827', letter:'X' },
-  { id:'instagram', name:'Instagram', color:'#e1306c', letter:'I' },
-  { id:'tinder', name:'Tinder', color:'#ff4458', letter:'🔥' },
-  { id:'snapchat', name:'Snapchat', color:'#eab308', letter:'S' },
-  { id:'reddit', name:'Reddit', color:'#ff4500', letter:'R' },
-  { id:'facebook', name:'Facebook', color:'#1877f2', letter:'f' },
-  { id:'youtube', name:'YouTube', color:'#ef4444', letter:'▶' },
-  { id:'telegram', name:'Telegram', color:'#229ed9', letter:'✈' },
-  { id:'roblox', name:'Roblox', color:'#475569', letter:'R' },
-  { id:'tumblr', name:'Tumblr', color:'#1e3a8a', letter:'t' },
-  { id:'twitch', name:'Twitch', color:'#9146ff', letter:'T' },
-  { id:'discord', name:'Discord', color:'#5865f2', letter:'D' }
+  { id:'tiktok', name:'TikTok', domain:'tiktok.com', color:'#fe2c55' },
+  { id:'x', name:'X (Twitter)', domain:'x.com', color:'#111827' },
+  { id:'instagram', name:'Instagram', domain:'instagram.com', color:'#e1306c' },
+  { id:'tinder', name:'Tinder', domain:'tinder.com', color:'#ff4458' },
+  { id:'snapchat', name:'Snapchat', domain:'snapchat.com', color:'#eab308' },
+  { id:'reddit', name:'Reddit', domain:'reddit.com', color:'#ff4500' },
+  { id:'facebook', name:'Facebook', domain:'facebook.com', color:'#1877f2' },
+  { id:'youtube', name:'YouTube', domain:'youtube.com', color:'#ef4444' },
+  { id:'telegram', name:'Telegram', domain:'telegram.org', color:'#229ed9' },
+  { id:'roblox', name:'Roblox', domain:'roblox.com', color:'#475569' },
+  { id:'tumblr', name:'Tumblr', domain:'tumblr.com', color:'#1e3a8a' },
+  { id:'twitch', name:'Twitch', domain:'twitch.tv', color:'#9146ff' },
+  { id:'discord', name:'Discord', domain:'discord.com', color:'#5865f2' }
 ];
 
 const CAT_CATALOG = [
@@ -684,31 +705,85 @@ const CAT_CATALOG = [
   { id:'remote', name:'Remote Access Tools', desc:'Blocks AnyDesk, TeamViewer, RustDesk, and remote control tools.' }
 ];
 
-const NUM_TO_ISO2 = {
-  '004':'AF','008':'AL','012':'DZ','032':'AR','036':'AU','040':'AT','050':'BD','056':'BE','076':'BR','100':'BG',
-  '124':'CA','144':'LK','152':'CL','156':'CN','158':'TW','170':'CO','191':'HR','203':'CZ','208':'DK','246':'FI',
-  '250':'FR','276':'DE','300':'GR','344':'HK','348':'HU','356':'IN','360':'ID','364':'IR','368':'IQ','372':'IE',
-  '376':'IL','380':'IT','392':'JP','398':'KZ','404':'KE','410':'KR','458':'MY','484':'MX','504':'MA','528':'NL',
-  '554':'NZ','566':'NG','578':'NO','586':'PK','604':'PE','608':'PH','616':'PL','620':'PT','634':'QA','642':'RO',
-  '643':'RU','682':'SA','702':'SG','704':'VN','710':'ZA','724':'ES','752':'SE','756':'CH','764':'TH','784':'AE',
-  '792':'TR','804':'UA','818':'EG','826':'GB','840':'US','862':'VE'
+const ECS_PRESET_SERVERS = [
+  'https://dns.google/dns-query',
+  'https://dns11.quad9.net/dns-query',
+  '8.8.8.8:53'
+];
+const PRIVACY_PRESET_SERVERS = [
+  'https://cloudflare-dns.com/dns-query',
+  'https://dns.quad9.net/dns-query',
+  '1.1.1.1:53'
+];
+
+const ISO3_TO_ISO2 = {
+  AFG:'AF',ALB:'AL',DZA:'DZ',AGO:'AO',ARG:'AR',ARM:'AM',AUS:'AU',AUT:'AT',AZE:'AZ',BGD:'BD',BLR:'BY',BEL:'BE',
+  BOL:'BO',BIH:'BA',BWA:'BW',BRA:'BR',BGR:'BG',KHM:'KH',CMR:'CM',CAN:'CA',CHL:'CL',CHN:'CN',COL:'CO',CRI:'CR',
+  HRV:'HR',CUB:'CU',CYP:'CY',CZE:'CZ',DNK:'DK',DOM:'DO',ECU:'EC',EGY:'EG',SLV:'SV',EST:'EE',ETH:'ET',FIN:'FI',
+  FRA:'FR',GEO:'GE',DEU:'DE',GHA:'GH',GRC:'GR',GTM:'GT',HND:'HN',HKG:'HK',HUN:'HU',ISL:'IS',IND:'IN',IDN:'ID',
+  IRN:'IR',IRQ:'IQ',IRL:'IE',ISR:'IL',ITA:'IT',JAM:'JM',JPN:'JP',JOR:'JO',KAZ:'KZ',KEN:'KE',KOR:'KR',KWT:'KW',
+  KGZ:'KG',LAO:'LA',LVA:'LV',LBN:'LB',LBY:'LY',LTU:'LT',LUX:'LU',MYS:'MY',MEX:'MX',MDA:'MD',MNG:'MN',MAR:'MA',
+  MOZ:'MZ',MMR:'MM',NAM:'NA',NPL:'NP',NLD:'NL',NZL:'NZ',NIC:'NI',NGA:'NG',NOR:'NO',OMN:'OM',PAK:'PK',PAN:'PA',
+  PRY:'PY',PER:'PE',PHL:'PH',POL:'PL',PRT:'PT',QAT:'QA',ROU:'RO',RUS:'RU',SAU:'SA',SEN:'SN',SRB:'RS',SGP:'SG',
+  SVK:'SK',SVN:'SI',ZAF:'ZA',ESP:'ES',LKA:'LK',SDN:'SD',SWE:'SE',CHE:'CH',SYR:'SY',TWN:'TW',TZA:'TZ',THA:'TH',
+  TUN:'TN',TUR:'TR',UGA:'UG',UKR:'UA',ARE:'AE',GBR:'GB',USA:'US',URY:'UY',UZB:'UZ',VEN:'VE',VNM:'VN',YEM:'YE',
+  ZMB:'ZM',ZWE:'ZW'
 };
 
 let cfg = null;
 let lastLogs = [];
 let logFilter = 'ALL';
 let logPaused = false;
-let worldFeatures = null;
 let destLookup = {};
 let pollTimer = null;
+let mapLoaded = false;
+
+function apiFetch(url, opts = {}) {
+  opts.headers = Object.assign({ 'X-FluxDNS-UI': '1' }, opts.headers || {});
+  opts.credentials = 'same-origin';
+  return fetch(url, opts);
+}
 
 function esc(s) {
   return String(s ?? '').replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
 }
 
-function flagEmoji(code) {
-  if (!code || code.length !== 2) return '🌐';
-  return String.fromCodePoint(...[...code.toUpperCase()].map(c => 127397 + c.charCodeAt(0)));
+function flagHTML(code) {
+  if (!code || code.length !== 2) return '';
+  const lc = code.toLowerCase();
+  return `<img class="flag-img" src="https://flagcdn.com/w20/${lc}.png" srcset="https://flagcdn.com/w40/${lc}.png 2x" alt="${esc(code)}" loading="lazy" onerror="this.style.display='none'">`;
+}
+
+function faviconDomain(dom) {
+  const d = (dom || '').toLowerCase().trim();
+  if (d.includes('doubleclick.net') || d.includes('googlesyndication') || d.includes('googleapis.com') || d.includes('gstatic.com') || d.includes('app-measurement.com')) return 'google.com';
+  if (d.includes('ytimg.com') || d.includes('googlevideo.com')) return 'youtube.com';
+  if (d.includes('fbcdn.net') || d.includes('fbsbx.com')) return 'facebook.com';
+  if (d.includes('cdninstagram.com')) return 'instagram.com';
+  if (d.includes('whatsapp.net')) return 'whatsapp.com';
+  if (d.includes('vivoglobal.com')) return 'vivo.com';
+  if (d.includes('tiktokcdn.com') || d.includes('tiktokv.com')) return 'tiktok.com';
+  const parts = d.split('.');
+  if (parts.length >= 2) return parts.slice(-2).join('.');
+  return d;
+}
+
+function fallbackColor(str) {
+  const palette = ['#2563eb','#16a34a','#dc2626','#9333ea','#d97706','#0891b2','#e11d48','#4f46e5'];
+  let h = 0;
+  for (let i = 0; i < str.length; i++) h = (h * 31 + str.charCodeAt(i)) | 0;
+  return palette[Math.abs(h) % palette.length];
+}
+
+function renderFavicon(domain, forcedColor) {
+  const host = faviconDomain(domain);
+  const bg = forcedColor || fallbackColor(host);
+  const ch = (host[0] || '?').toUpperCase();
+  const src = `https://www.google.com/s2/favicons?domain=${encodeURIComponent(host)}&sz=64`;
+  return `<span class="icon-box">
+    <img src="${src}" alt="" loading="lazy" onerror="this.style.display='none';this.nextElementSibling.style.display='inline-flex'">
+    <span class="icon-fallback" style="display:none;background:${bg}">${esc(ch)}</span>
+  </span>`;
 }
 
 function toast(msg) {
@@ -728,32 +803,80 @@ function switchTab(name) {
   if (name === 'analytics') refreshAnalytics();
 }
 
-function copyText(id) {
-  const text = document.getElementById(id).textContent.trim();
-  navigator.clipboard.writeText(text).then(() => toast('Copied: ' + text));
+/* Works on BOTH HTTP (51.170.87.183:8080) and HTTPS */
+async function copyText(id, btnEl) {
+  const text = (document.getElementById(id)?.textContent || '').trim();
+  if (!text || text === '--') return;
+
+  let ok = false;
+  if (navigator.clipboard && window.isSecureContext) {
+    try {
+      await navigator.clipboard.writeText(text);
+      ok = true;
+    } catch {}
+  }
+  if (!ok) {
+    try {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.setAttribute('readonly', '');
+      ta.style.position = 'fixed';
+      ta.style.top = '-9999px';
+      ta.style.left = '-9999px';
+      document.body.appendChild(ta);
+      ta.focus();
+      ta.select();
+      ta.setSelectionRange(0, text.length);
+      ok = document.execCommand('copy');
+      document.body.removeChild(ta);
+    } catch {}
+  }
+
+  if (ok) {
+    toast('Copied: ' + text);
+    if (btnEl) {
+      const orig = btnEl.textContent;
+      btnEl.textContent = 'Copied!';
+      btnEl.classList.add('copied');
+      setTimeout(() => { btnEl.textContent = orig; btnEl.classList.remove('copied'); }, 1400);
+    }
+  } else {
+    toast('Copy failed — select text manually');
+  }
 }
 
 /* ==================== AUTH ==================== */
 async function checkAuth() {
-  const res = await fetch('/api/auth/status');
-  const st = await res.json();
-  if (st.auth_enabled && !st.authenticated) {
-    document.getElementById('loginView').style.display = 'flex';
-    document.getElementById('appView').style.display = 'none';
-    return;
-  }
-  document.getElementById('loginView').style.display = 'none';
-  document.getElementById('appView').style.display = 'block';
-  document.getElementById('logoutBtn').style.display = st.auth_enabled ? 'inline-block' : 'none';
-  if (st.username) document.getElementById('logoutBtn').textContent = st.username + ' • Logout';
-  await bootApp();
+  try {
+    const res = await apiFetch('/api/auth/status');
+    const st = await res.json();
+    if (st.auth_enabled && !st.authenticated) {
+      showLoginScreen(st.username || 'admin');
+      return;
+    }
+    document.getElementById('loginView').style.display = 'none';
+    document.getElementById('appView').style.display = 'block';
+    document.getElementById('logoutBtn').style.display = st.auth_enabled ? 'inline-block' : 'none';
+    if (st.username) document.getElementById('logoutBtn').textContent = st.username + ' • Logout';
+    await bootApp();
+  } catch {}
+}
+
+function showLoginScreen(username) {
+  clearInterval(pollTimer);
+  document.getElementById('appView').style.display = 'none';
+  document.getElementById('loginView').style.display = 'flex';
+  if (username) document.getElementById('lUser').value = username;
+  document.getElementById('lPass').value = '';
+  document.getElementById('loginErr').style.display = 'none';
+  setTimeout(() => document.getElementById('lPass').focus(), 50);
 }
 
 async function doLogin(e) {
   e.preventDefault();
   const errEl = document.getElementById('loginErr');
   errEl.style.display = 'none';
-  const res = await fetch('/api/auth/login', {
+  const res = await apiFetch('/api/auth/login', {
     method: 'POST',
     headers: {'Content-Type': 'application/json'},
     body: JSON.stringify({
@@ -766,19 +889,22 @@ async function doLogin(e) {
     errEl.style.display = 'block';
     return;
   }
-  checkAuth();
+  await checkAuth();
 }
 
 async function doLogout() {
-  await fetch('/api/auth/logout', { method: 'POST' });
   clearInterval(pollTimer);
-  checkAuth();
+  try {
+    await apiFetch('/api/auth/logout', { method: 'POST' });
+  } catch {}
+  showLoginScreen((cfg && cfg.auth && cfg.auth.username) || 'admin');
+  toast('Logged out successfully');
 }
 
 /* ==================== APP BOOT & CONFIG ==================== */
 async function bootApp() {
   await Promise.all([loadConfig(), loadSetupInfo()]);
-  initWorldMap();
+  if (!mapLoaded) initWorldMap();
   await Promise.all([refreshAnalytics(), refreshLive()]);
   clearInterval(pollTimer);
   pollTimer = setInterval(() => {
@@ -789,11 +915,10 @@ async function bootApp() {
 
 async function loadSetupInfo() {
   try {
-    const r = await fetch('/api/setup/info');
+    const r = await apiFetch('/api/setup/info');
     if (!r.ok) return;
     const d = await r.json();
-    const dot = d.dot_hostname || 'Not configured (set hostname below)';
-    document.getElementById('epDoT').textContent = dot;
+    document.getElementById('epDoT').textContent = d.dot_hostname || 'Not configured';
     document.getElementById('epDoH').textContent = d.doh_url;
     document.getElementById('epDNS').textContent = d.server_host + (d.dns_port || ':53');
     document.getElementById('epClientIP').textContent = d.client_ip || '--';
@@ -803,7 +928,7 @@ async function loadSetupInfo() {
 }
 
 async function loadConfig() {
-  const res = await fetch('/api/config');
+  const res = await apiFetch('/api/config');
   if (res.status === 401) { checkAuth(); return; }
   cfg = await res.json();
   cfg.blocking.denylists = cfg.blocking.denylists || [];
@@ -814,13 +939,11 @@ async function loadConfig() {
   cfg.ecs = cfg.ecs || { enabled:true, ipv4_mask:24, ipv6_mask:56, custom_ip:'' };
   cfg.auth = cfg.auth || { username:'admin', password:'' };
 
-  // Setup / TLS
   document.getElementById('fTlsMode').value = cfg.tls.mode || 'none';
   document.getElementById('fTlsDomain').value = cfg.tls.domain || '';
   document.getElementById('fCertFile').value = cfg.tls.cert_file || '';
   document.getElementById('fKeyFile').value = cfg.tls.key_file || '';
 
-  // Security
   document.getElementById('fRebind').checked = !!cfg.security.rebinding_protection;
   document.getElementById('fRL').checked = !!cfg.security.rate_limit_enabled;
   document.getElementById('fRLQPS').value = cfg.security.rate_limit_qps || 50;
@@ -828,19 +951,16 @@ async function loadConfig() {
   document.getElementById('tThreatTIF').checked = cfg.blocking.threat_lists.includes('https://cdn.jsdelivr.net/gh/hagezi/dns-blocklists@latest/wildcard/tif.mini-onlydomains.txt');
   document.getElementById('tThreatPhish').checked = cfg.blocking.threat_lists.includes('https://phishing.army/download/phishing_army_blocklist.txt');
 
-  // Privacy
   document.getElementById('fBlockEnabled').checked = !!cfg.blocking.enabled;
   document.getElementById('fBlockType').value = cfg.blocking.block_type || 'zeroip';
   document.getElementById('fBlockTTL').value = cfg.blocking.block_ttl_sec || 60;
 
-  // Parental
   document.getElementById('fSafeSearch').checked = !!cfg.parental.safe_search;
   document.getElementById('fRecEnabled').checked = !!cfg.parental.recreation_enabled;
   document.getElementById('fRecStart').value = cfg.parental.recreation_start || '18:00';
   document.getElementById('fRecEnd').value = cfg.parental.recreation_end || '20:00';
   renderRecDays();
 
-  // Settings
   document.getElementById('fStrategy').value = cfg.upstreams.strategy || 'parallel_best';
   document.getElementById('fTimeout').value = cfg.upstreams.timeout_sec || 3;
   document.getElementById('fUpstreams').value = (cfg.upstreams.servers || []).join('\n');
@@ -858,7 +978,35 @@ async function loadConfig() {
   document.getElementById('fAuthUser').value = cfg.auth.username || 'admin';
   document.getElementById('fAuthPass').value = cfg.auth.password || '';
 
+  updatePresetHighlight();
   renderPrivacyAndParental();
+}
+
+function updatePresetHighlight() {
+  const lines = document.getElementById('fUpstreams').value.split('\n').map(s=>s.trim()).filter(Boolean);
+  const ecsOn = document.getElementById('fECSEnabled').value === 'true';
+
+  const isECS = ecsOn && ECS_PRESET_SERVERS.every(u => lines.includes(u));
+  const isPrivacy = PRIVACY_PRESET_SERVERS.every(u => lines.includes(u)) && !isECS;
+
+  const bECS = document.getElementById('btnPresetECS');
+  const bPriv = document.getElementById('btnPresetPrivacy');
+  bECS.classList.toggle('active', isECS);
+  bECS.innerHTML = isECS ? '&#10003; ECS-Fast Preset Active' : '&#9889; Use ECS-Fast Preset';
+  bPriv.classList.toggle('active', isPrivacy);
+  bPriv.innerHTML = isPrivacy ? '&#10003; Privacy Preset Active' : '&#128737; Privacy Preset (CF + Quad9)';
+}
+
+function applyUpstreamPreset(kind) {
+  if (kind === 'ecs') {
+    document.getElementById('fUpstreams').value = ECS_PRESET_SERVERS.join('\n');
+    document.getElementById('fECSEnabled').value = 'true';
+  } else {
+    document.getElementById('fUpstreams').value = PRIVACY_PRESET_SERVERS.join('\n');
+    document.getElementById('fECSEnabled').value = 'false';
+  }
+  updatePresetHighlight();
+  saveConfig();
 }
 
 async function saveConfig(silent) {
@@ -913,13 +1061,14 @@ async function saveConfig(silent) {
     password: document.getElementById('fAuthPass').value
   };
 
-  const res = await fetch('/api/config', {
+  const res = await apiFetch('/api/config', {
     method: 'PUT',
     headers: {'Content-Type': 'application/json'},
     body: JSON.stringify(cfg)
   });
   if (res.ok) {
     if (!silent) toast('Saved & applied live!');
+    updatePresetHighlight();
     renderPrivacyAndParental();
     if (oldPass !== cfg.auth.password) setTimeout(checkAuth, 500);
     setTimeout(refreshLive, 700);
@@ -934,7 +1083,6 @@ let latestBlockStats = {};
 function renderPrivacyAndParental() {
   if (!cfg) return;
 
-  // Active Blocklists
   const blWrap = document.getElementById('activeBlocklists');
   if (!cfg.blocking.denylists.length) {
     blWrap.innerHTML = '<div class="list-row"><span style="color:var(--muted)">No blocklists active yet. Click ADD A BLOCKLIST below.</span></div>';
@@ -953,7 +1101,6 @@ function renderPrivacyAndParental() {
     }).join('');
   }
 
-  // Blocklist Modal Catalog
   document.getElementById('catalogBlocklists').innerHTML = BLOCKLIST_CATALOG.map(c => {
     const added = cfg.blocking.denylists.includes(c.url);
     return `<div class="list-row">
@@ -962,15 +1109,14 @@ function renderPrivacyAndParental() {
     </div>`;
   }).join('');
 
-  // Parental Apps
   const appsEl = document.getElementById('activeAppsList');
   if (!cfg.parental.apps.length) {
     appsEl.innerHTML = '<div class="list-row"><span style="color:var(--muted)">No websites, apps or games restricted.</span></div>';
   } else {
     appsEl.innerHTML = cfg.parental.apps.map(id => {
-      const a = APP_CATALOG.find(x => x.id === id) || { name:id, color:'#334155', letter:id[0]?.toUpperCase() || '?' };
+      const a = APP_CATALOG.find(x => x.id === id) || { name:id, domain:id+'.com', color:'#334155' };
       return `<div class="list-row">
-        <div class="row-left"><span class="dom-icon" style="background:${a.color};color:#fff;border:none">${a.letter}</span><span class="row-main">${esc(a.name)}</span></div>
+        <div class="row-left">${renderFavicon(a.domain, a.color)}<span class="row-main">${esc(a.name)}</span></div>
         <button class="icon-btn" onclick="toggleApp('${esc(id)}')">&times;</button>
       </div>`;
     }).join('');
@@ -979,12 +1125,11 @@ function renderPrivacyAndParental() {
   document.getElementById('catalogApps').innerHTML = APP_CATALOG.map(a => {
     const added = cfg.parental.apps.includes(a.id);
     return `<div class="list-row">
-      <div class="row-left"><span class="dom-icon" style="background:${a.color};color:#fff;border:none">${a.letter}</span><span class="row-main">${esc(a.name)}</span></div>
+      <div class="row-left">${renderFavicon(a.domain, a.color)}<span class="row-main">${esc(a.name)}</span></div>
       <button class="${added ? 'btn-sec btn-sm' : 'btn btn-sm'}" onclick="toggleApp('${a.id}')">${added ? 'ADDED' : 'ADD'}</button>
     </div>`;
   }).join('');
 
-  // Parental Categories
   const catsEl = document.getElementById('activeCatsList');
   if (!cfg.parental.categories.length) {
     catsEl.innerHTML = '<div class="list-row"><span style="color:var(--muted)">No categories restricted.</span></div>';
@@ -1006,16 +1151,20 @@ function renderPrivacyAndParental() {
     </div>`;
   }).join('');
 
-  // Manual Denylist
   const dEl = document.getElementById('manualDenyList');
   dEl.innerHTML = cfg.blocking.manual_deny.length ? cfg.blocking.manual_deny.map((d,i) => `
-    <div class="list-row blocked-row"><span class="row-main">*.${esc(d)}</span><button class="icon-btn" onclick="removeManualDomain('deny',${i})">&times;</button></div>
+    <div class="list-row blocked-row">
+      <div class="row-left">${renderFavicon(d)}<span class="row-main">*.${esc(d)}</span></div>
+      <button class="icon-btn" onclick="removeManualDomain('deny',${i})">&times;</button>
+    </div>
   `).join('') : '<div class="list-row"><span style="color:var(--muted)">No domains in Denylist.</span></div>';
 
-  // Manual Allowlist
   const aEl = document.getElementById('manualAllowList');
   aEl.innerHTML = cfg.blocking.allowlists.length ? cfg.blocking.allowlists.map((d,i) => `
-    <div class="list-row"><span class="row-main">*.${esc(d)}</span><button class="icon-btn" onclick="removeManualDomain('allow',${i})">&times;</button></div>
+    <div class="list-row">
+      <div class="row-left">${renderFavicon(d)}<span class="row-main">*.${esc(d)}</span></div>
+      <button class="icon-btn" onclick="removeManualDomain('allow',${i})">&times;</button>
+    </div>
   `).join('') : '<div class="list-row"><span style="color:var(--muted)">No domains in Allowlist.</span></div>';
 }
 
@@ -1090,29 +1239,20 @@ function removeManualDomain(kind, idx) {
   saveConfig();
 }
 
-function setECSUpstreams() {
-  document.getElementById('fUpstreams').value = [
-    'https://dns.google/dns-query',
-    'https://dns11.quad9.net/dns-query',
-    '8.8.8.8:53'
-  ].join('\n');
-  toast('ECS-Fast Upstreams filled — click Save & Apply Live');
-}
-
 async function refreshLists() {
-  await fetch('/api/blocking/refresh', { method: 'POST' });
+  await apiFetch('/api/blocking/refresh', { method: 'POST' });
   toast('Refreshing blocklists in background...');
 }
 
 async function flushCache() {
-  await fetch('/api/cache/flush', { method: 'POST' });
+  await apiFetch('/api/cache/flush', { method: 'POST' });
   toast('DNS Cache flushed!');
   refreshLive();
 }
 
 async function resetAnalytics() {
   if (!confirm('Clear all analytics counters and recent query logs?')) return;
-  await fetch('/api/analytics/reset', { method: 'POST' });
+  await apiFetch('/api/analytics/reset', { method: 'POST' });
   toast('Analytics & logs cleared');
   refreshAnalytics();
   refreshLive();
@@ -1122,7 +1262,7 @@ async function resetAnalytics() {
 async function refreshLive() {
   try {
     const [sRes, bRes, cRes] = await Promise.all([
-      fetch('/api/stats'), fetch('/api/blocking/status'), fetch('/api/cache/status')
+      apiFetch('/api/stats'), apiFetch('/api/blocking/status'), apiFetch('/api/cache/status')
     ]);
     if (sRes.status === 401) { checkAuth(); return; }
     const s = await sRes.json();
@@ -1175,7 +1315,7 @@ function renderLogs() {
       : `<button class="btn-danger btn-sm" onclick="addManualDomain('deny','${esc(e.domain)}')">Deny</button>`;
     return `<tr>
       <td style="color:var(--muted);white-space:nowrap">${esc(e.timestamp)}</td>
-      <td><div class="row-main">${esc(e.domain)}</div><div class="row-meta">${esc(e.reason || '')}${e.answer_ip ? ' &rarr; ' + esc(e.answer_ip) : ''}</div></td>
+      <td><div class="row-left">${renderFavicon(e.domain)}<div><div class="row-main">${esc(e.domain)}</div><div class="row-meta">${esc(e.reason || '')}${e.answer_ip ? ' &rarr; ' + esc(e.answer_ip) : ''}</div></div></div></td>
       <td><span class="proto-badge">${esc(e.qtype)}</span></td>
       <td><span class="tag ${esc(e.status)}">${esc(e.status)}</span></td>
       <td><div>${esc(e.client_id || e.client_ip)}</div><div class="row-meta">${esc(e.protocol)}</div></td>
@@ -1185,10 +1325,10 @@ function renderLogs() {
   }).join('') : '<tr><td colspan="7" style="color:var(--muted);text-align:center;padding:24px">No matching queries yet.</td></tr>';
 }
 
-/* ==================== ANALYTICS & WORLD MAP ==================== */
+/* ==================== ANALYTICS & ZERO-DEPENDENCY WORLD MAP ==================== */
 async function refreshAnalytics() {
   try {
-    const res = await fetch('/api/analytics');
+    const res = await apiFetch('/api/analytics');
     if (res.status === 401) { checkAuth(); return; }
     const a = await res.json();
 
@@ -1221,38 +1361,22 @@ async function refreshAnalytics() {
   } catch {}
 }
 
-function domainBadge(dom) {
-  const d = dom.toLowerCase();
-  if (d.includes('google') || d.includes('gstatic') || d.includes('doubleclick')) return { bg:'#1d4ed8', ch:'G' };
-  if (d.includes('facebook') || d.includes('fbcdn')) return { bg:'#1877f2', ch:'f' };
-  if (d.includes('youtube') || d.includes('ytimg') || d.includes('googlevideo')) return { bg:'#dc2626', ch:'▶' };
-  if (d.includes('whatsapp')) return { bg:'#16a34a', ch:'W' };
-  if (d.includes('instagram')) return { bg:'#db2777', ch:'I' };
-  if (d.includes('tiktok') || d.includes('bytedance')) return { bg:'#0f172a', ch:'T' };
-  if (d.includes('apple') || d.includes('icloud')) return { bg:'#475569', ch:'A' };
-  if (d.includes('amazon') || d.includes('aws')) return { bg:'#d97706', ch:'a' };
-  if (d.includes('microsoft') || d.includes('live.com')) return { bg:'#0284c7', ch:'M' };
-  return { bg:'#262c36', ch:(d[0]||'?').toUpperCase() };
-}
-
 function renderDomainList(elId, items, isBlocked) {
-  document.getElementById(elId).innerHTML = items.length ? items.map(it => {
-    const b = domainBadge(it.name);
-    return `<div class="list-row ${isBlocked ? 'blocked-row' : ''}">
-      <div class="row-left"><span class="dom-icon" style="background:${b.bg};color:#fff;border:none">${b.ch}</span><span class="row-main">${esc(it.name)}</span></div>
+  document.getElementById(elId).innerHTML = items.length ? items.map(it => `
+    <div class="list-row ${isBlocked ? 'blocked-row' : ''}">
+      <div class="row-left">${renderFavicon(it.name)}<span class="row-main">${esc(it.name)}</span></div>
       <span class="row-val">${it.count.toLocaleString()}</span>
-    </div>`;
-  }).join('') : '<div class="list-row"><span style="color:var(--muted)">No data yet.</span></div>';
+    </div>
+  `).join('') : '<div class="list-row"><span style="color:var(--muted)">No data yet.</span></div>';
 }
 
 function renderRootList(elId, items) {
-  document.getElementById(elId).innerHTML = items.length ? items.map(it => {
-    const b = domainBadge(it.name);
-    return `<div class="list-row">
-      <div class="row-left"><span class="dom-icon" style="background:${b.bg};color:#fff;border:none">${b.ch}</span><span class="row-main"><span style="color:var(--dim)">*.</span>${esc(it.name)}</span></div>
+  document.getElementById(elId).innerHTML = items.length ? items.map(it => `
+    <div class="list-row">
+      <div class="row-left">${renderFavicon(it.name)}<span class="row-main"><span style="color:var(--dim)">*.</span>${esc(it.name)}</span></div>
       <span class="row-val">${it.count.toLocaleString()}</span>
-    </div>`;
-  }).join('') : '<div class="list-row"><span style="color:var(--muted)">No data yet.</span></div>';
+    </div>
+  `).join('') : '<div class="list-row"><span style="color:var(--muted)">No data yet.</span></div>';
 }
 
 function renderSimpleList(elId, items, emptyText) {
@@ -1263,9 +1387,11 @@ function renderSimpleList(elId, items, emptyText) {
 
 function renderIPsList(items) {
   document.getElementById('aIPsList').innerHTML = items.length ? items.map(it => {
-    const sub = [it.isp, it.location ? `${flagEmoji(it.country)} ${it.location}` : ''].filter(Boolean).join(' &nbsp;&bull;&nbsp; ');
+    const parts = [];
+    if (it.isp) parts.push(`<span>${esc(it.isp)}</span>`);
+    if (it.location) parts.push(`<span style="display:inline-flex;align-items:center;gap:5px">${flagHTML(it.country)} ${esc(it.location)}</span>`);
     return `<div class="list-row">
-      <div><div class="row-main">${esc(it.ip)}</div>${sub ? `<div class="row-meta">${sub}</div>` : ''}</div>
+      <div><div class="row-main">${esc(it.ip)}</div>${parts.length ? `<div class="row-meta">${parts.join('<span>&bull;</span>')}</div>` : ''}</div>
       <span class="row-val">${it.count.toLocaleString()}</span>
     </div>`;
   }).join('') : '<div class="list-row"><span style="color:var(--muted)">No client IPs yet.</span></div>';
@@ -1338,58 +1464,101 @@ function renderGAFAM(g) {
   document.getElementById('gafamBox').innerHTML = `<svg width="144" height="144" viewBox="0 0 144 144">${circles}</svg><div>${legend}</div>`;
 }
 
-async function initWorldMap() {
-  try {
-    const res = await fetch('https://cdn.jsdelivr.net/npm/world-atlas@2/countries-110m.json');
-    const topo = await res.json();
-    if (!window.topojson || !window.d3) {
-      setTimeout(initWorldMap, 500);
-      return;
+/* Pure JS Natural Earth Projection — Zero external JS libraries required */
+function projectNaturalEarth(lonDeg, latDeg) {
+  const lam = lonDeg * Math.PI / 180;
+  const phi = latDeg * Math.PI / 180;
+  const p2 = phi * phi, p4 = p2 * p2;
+  const x = lam * (0.8707 - 0.131979 * p2 + p4 * (-0.013791 + p2 * (0.003971 - 0.001529 * p2)));
+  const y = phi * (1.007226 + p2 * (0.015085 + p4 * (-0.044475 + 0.028874 * p2 - 0.005916 * p4)));
+  return [((x + 2.735) / 5.47) * 960, ((1.422 - y) / 2.844) * 470];
+}
+
+function ringsToPath(rings) {
+  let d = '';
+  for (const ring of rings) {
+    if (!ring || ring.length < 2) continue;
+    let prevLon = ring[0][0];
+    for (let i = 0; i < ring.length; i++) {
+      const lon = ring[i][0], lat = ring[i][1];
+      const [x, y] = projectNaturalEarth(lon, lat);
+      const cmd = (i === 0 || Math.abs(lon - prevLon) > 180) ? 'M' : 'L';
+      d += `${cmd}${x.toFixed(1)} ${y.toFixed(1)}`;
+      prevLon = lon;
     }
-    const geo = topojson.feature(topo, topo.objects.countries);
-    // Drop Antarctica for cleaner NextDNS framing
-    geo.features = geo.features.filter(f => String(f.id) !== '010');
-    worldFeatures = geo;
+    d += 'Z';
+  }
+  return d;
+}
 
-    const proj = d3.geoNaturalEarth1().fitSize([960, 450], geo);
-    const pathGen = d3.geoPath(proj);
+function geometryToPath(geom) {
+  if (!geom) return '';
+  if (geom.type === 'Polygon') return ringsToPath(geom.coordinates);
+  if (geom.type === 'MultiPolygon') return geom.coordinates.map(ringsToPath).join('');
+  return '';
+}
 
-    const paths = geo.features.map(f => {
-      const idStr = String(f.id).padStart(3, '0');
-      const iso2 = NUM_TO_ISO2[idStr] || '';
-      const d = pathGen(f) || '';
+async function initWorldMap() {
+  const urls = [
+    'https://cdn.jsdelivr.net/gh/johan/world.geo.json@master/countries.geo.json',
+    'https://raw.githubusercontent.com/johan/world.geo.json/master/countries.geo.json'
+  ];
+  let geo = null;
+  for (const url of urls) {
+    try {
+      const res = await fetch(url);
+      if (res.ok) { geo = await res.json(); break; }
+    } catch {}
+  }
+
+  if (!geo || !geo.features) {
+    document.getElementById('mapBox').innerHTML = `<div style="text-align:center;color:var(--muted)">Map could not be downloaded.<br><button class="btn-sec btn-sm" style="margin-top:8px" onclick="initWorldMap()">Retry Map</button></div>`;
+    return;
+  }
+
+  const paths = geo.features
+    .filter(f => f.id !== 'ATA')
+    .map(f => {
+      const iso2 = ISO3_TO_ISO2[f.id] || '';
+      const d = geometryToPath(f.geometry);
+      if (!d) return '';
       return `<path d="${d}" data-iso="${iso2}" data-name="${esc(f.properties?.name || iso2)}" fill="#1e242c"/>`;
     }).join('');
 
-    document.getElementById('mapBox').innerHTML = `<svg id="worldSvg" viewBox="0 0 960 450">${paths}</svg>`;
-    const svg = document.getElementById('worldSvg');
-    const tt = document.getElementById('mapTooltip');
+  document.getElementById('mapBox').innerHTML = `<svg id="worldSvg" viewBox="0 16 960 392">${paths}</svg>`;
+  mapLoaded = true;
 
-    svg.addEventListener('mousemove', ev => {
-      const p = ev.target.closest('path');
-      if (!p) { tt.style.display = 'none'; return; }
-      const iso = p.dataset.iso;
-      const info = destLookup[iso];
-      const cname = (info && info.name) || p.dataset.name || 'Unknown';
-      if (!info) {
-        tt.innerHTML = `<div class="tt-country">${flagEmoji(iso)} ${esc(cname)}</div><div class="tt-count" style="margin:0">0 queries</div>`;
-      } else {
-        const doms = (info.top_domains || []).map(d => `<div class="tt-dom">${esc(d)}</div>`).join('');
-        tt.innerHTML = `<div class="tt-country">${flagEmoji(iso)} ${esc(cname)}</div>
-          <div class="tt-count">${info.count.toLocaleString()} queries</div>
-          ${doms ? '<div class="tt-head">TOP DOMAINS</div>' + doms : ''}`;
-      }
-      tt.style.display = 'block';
-      const x = Math.min(window.innerWidth - 230, ev.clientX + 14);
-      const y = Math.max(12, ev.clientY - 20);
-      tt.style.left = x + 'px';
-      tt.style.top = y + 'px';
-    });
-    svg.addEventListener('mouseleave', () => tt.style.display = 'none');
-    paintMap();
-  } catch {
-    document.getElementById('mapBox').innerHTML = '<div style="color:var(--muted)">Map unavailable offline — see destination list below.</div>';
-  }
+  const svg = document.getElementById('worldSvg');
+  const tt = document.getElementById('mapTooltip');
+
+  svg.addEventListener('mousemove', ev => {
+    const p = ev.target.closest('path');
+    if (!p) { tt.style.display = 'none'; return; }
+    const iso = p.dataset.iso;
+    const info = destLookup[iso];
+    const cname = (info && info.name) || p.dataset.name || 'Unknown';
+    if (!info) {
+      tt.innerHTML = `<div class="tt-country">${flagHTML(iso)}<span>${esc(cname)}</span></div><div class="tt-count" style="margin:0">0 queries</div>`;
+    } else {
+      const doms = (info.top_domains || []).map(d => `<div class="tt-dom">${esc(d)}</div>`).join('');
+      tt.innerHTML = `<div class="tt-country">${flagHTML(iso)}<span>${esc(cname)}</span></div>
+        <div class="tt-count">${info.count.toLocaleString()} queries</div>
+        ${doms ? '<div class="tt-head">TOP DOMAINS</div>' + doms : ''}`;
+    }
+    tt.style.display = 'block';
+    const x = Math.min(window.innerWidth - 230, ev.clientX + 14);
+    const y = Math.max(12, ev.clientY - 24);
+    tt.style.left = x + 'px';
+    tt.style.top = y + 'px';
+  });
+  svg.addEventListener('mouseleave', () => tt.style.display = 'none');
+  paintMap();
+}
+
+function highlightCountry(iso, on) {
+  const svg = document.getElementById('worldSvg');
+  if (!svg || !iso) return;
+  svg.querySelectorAll(`path[data-iso="${iso}"]`).forEach(p => p.classList.toggle('hl', on));
 }
 
 function updateWorldMapData(dests) {
@@ -1398,7 +1567,9 @@ function updateWorldMapData(dests) {
   paintMap();
 
   document.getElementById('destChips').innerHTML = dests.length ? dests.slice(0, 12).map(d => `
-    <span class="c-chip">${flagEmoji(d.code)} <b>${esc(d.name)}</b> <span style="color:var(--muted)">${d.count.toLocaleString()}</span></span>
+    <span class="c-chip" onmouseenter="highlightCountry('${esc(d.code)}',true)" onmouseleave="highlightCountry('${esc(d.code)}',false)">
+      ${flagHTML(d.code)} <b>${esc(d.name)}</b> <span style="color:var(--muted)">${d.count.toLocaleString()}</span>
+    </span>
   `).join('') : '<span style="color:var(--muted);font-size:.82rem">Traffic destinations appear automatically as queries resolve.</span>';
 }
 
