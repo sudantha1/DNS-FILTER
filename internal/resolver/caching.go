@@ -5,6 +5,7 @@ import (
 	"math"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"fluxdns/internal/cache"
@@ -18,7 +19,15 @@ type CacheStatus struct {
 	Entries    int    `json:"entries"`
 	MaxItems   int    `json:"max_items"`
 	Prefetch   bool   `json:"prefetch"`
+	ServeStale bool   `json:"serve_stale"`
 	Prefetched uint64 `json:"prefetched"`
+	StaleHits  uint64 `json:"stale_hits"`
+}
+
+type inflightCall struct {
+	done chan struct{}
+	resp *model.Response
+	err  error
 }
 
 type CachingResolver struct {
@@ -26,15 +35,22 @@ type CachingResolver struct {
 
 	store *config.Store
 	cache *cache.DNSCache
+
+	inflightMu sync.Mutex
+	inflight   map[string]*inflightCall
 }
 
 func NewCachingResolver(ctx context.Context, store *config.Store) *CachingResolver {
 	cfg := store.Get().Caching
-	r := &CachingResolver{store: store}
-	r.cache = cache.NewDNSCache(ctx, cfg.MaxItems, cfg.Prefetch, r.reloadForPrefetch)
+	r := &CachingResolver{
+		store:    store,
+		inflight: make(map[string]*inflightCall),
+	}
+	r.cache = cache.NewDNSCache(ctx, cfg.MaxItems, cfg.Prefetch, cfg.ServeStale, r.reloadForPrefetch)
 
 	store.OnChange(func(next *config.Config) {
 		r.cache.SetPrefetch(next.Caching.Prefetch)
+		r.cache.SetServeStale(next.Caching.ServeStale)
 		r.cache.SetMaxItems(next.Caching.MaxItems)
 	})
 
@@ -54,7 +70,9 @@ func (r *CachingResolver) Status() CacheStatus {
 		Entries:    r.cache.Count(),
 		MaxItems:   cfg.MaxItems,
 		Prefetch:   cfg.Prefetch,
+		ServeStale: cfg.ServeStale,
 		Prefetched: r.cache.PrefetchedCount(),
+		StaleHits:  r.cache.StaleHitsCount(),
 	}
 }
 
@@ -65,13 +83,21 @@ func (r *CachingResolver) Resolve(ctx context.Context, req *model.Request) (*mod
 	}
 
 	q := req.Req.Question[0]
-	key := makeCacheKey(q.Qtype, q.Name)
+	key := makeCacheKey(q.Qtype, q.Name, req.ECSSubnet)
 
-	// 1. Check sharded wire-byte cache
-	if wire, rem, baseTTL, found := r.cache.Get(key); found {
+	// 1. Check sharded wire-byte cache (Fresh or Serve-Stale)
+	if wire, rem, baseTTL, stale, found := r.cache.Get(key); found {
 		msg := new(dns.Msg)
 		if err := msg.Unpack(wire); err == nil {
 			msg.SetRcode(req.Req, msg.Rcode)
+			if stale {
+				setStaleTTL(msg, 5) // RFC 8767: short TTL while background refresh completes
+				return &model.Response{
+					Res:    msg,
+					RType:  model.ResponseStale,
+					Reason: "STALE (instant + bg refresh)",
+				}, nil
+			}
 			ageTTLs(msg, baseTTL, rem)
 			reason := "CACHED"
 			if msg.Rcode != dns.RcodeSuccess {
@@ -85,14 +111,34 @@ func (r *CachingResolver) Resolve(ctx context.Context, req *model.Request) (*mod
 		}
 	}
 
-	// 2. Cache miss -> delegate to upstream
-	resp, err := r.next.Resolve(ctx, req)
-	if err != nil || resp == nil || resp.Res == nil {
-		return resp, err
+	// 2. Singleflight deduplication: coalesce concurrent identical misses into 1 upstream query
+	r.inflightMu.Lock()
+	if call, exists := r.inflight[key]; exists {
+		r.inflightMu.Unlock()
+		select {
+		case <-call.done:
+			if call.err != nil || call.resp == nil || call.resp.Res == nil {
+				return nil, call.err
+			}
+			cloned := call.resp.Res.Copy()
+			cloned.SetRcode(req.Req, cloned.Rcode)
+			return &model.Response{
+				Res:    cloned,
+				RType:  call.resp.RType,
+				Reason: call.resp.Reason,
+			}, nil
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		}
 	}
 
-	// Only cache upstream-resolved answers (never CustomDNS/Blocked)
-	if resp.RType == model.ResponseResolved && isCacheableResponse(resp.Res) {
+	call := &inflightCall{done: make(chan struct{})}
+	r.inflight[key] = call
+	r.inflightMu.Unlock()
+
+	resp, err := r.next.Resolve(ctx, req)
+	if err == nil && resp != nil && resp.Res != nil &&
+		resp.RType == model.ResponseResolved && isCacheableResponse(resp.Res) {
 		msgCopy := resp.Res.Copy()
 		ttl := clampTTLs(msgCopy, cfg)
 		if ttl > 0 {
@@ -103,11 +149,26 @@ func (r *CachingResolver) Resolve(ctx context.Context, req *model.Request) (*mod
 		}
 	}
 
-	return resp, nil
+	if err == nil && resp != nil && resp.Res != nil {
+		call.resp = &model.Response{
+			Res:    resp.Res.Copy(),
+			RType:  resp.RType,
+			Reason: resp.Reason,
+		}
+	} else {
+		call.err = err
+	}
+
+	r.inflightMu.Lock()
+	delete(r.inflight, key)
+	r.inflightMu.Unlock()
+	close(call.done)
+
+	return resp, err
 }
 
 func (r *CachingResolver) reloadForPrefetch(ctx context.Context, key string) ([]byte, time.Duration, bool) {
-	qtype, domain, ok := parseCacheKey(key)
+	qtype, domain, ecsSubnet, ok := parseCacheKey(key)
 	if !ok {
 		return nil, 0, false
 	}
@@ -115,8 +176,12 @@ func (r *CachingResolver) reloadForPrefetch(ctx context.Context, key string) ([]
 	m := new(dns.Msg)
 	m.SetQuestion(dns.Fqdn(domain), qtype)
 	m.RecursionDesired = true
+	if ecsSubnet != "" {
+		AttachECS(m, ecsSubnet)
+	}
 
 	resp, err := r.next.Resolve(ctx, &model.Request{
+		ECSSubnet: ecsSubnet,
 		Protocol:  model.ProtoUDP,
 		Req:       m,
 		StartTime: time.Now(),
@@ -141,20 +206,20 @@ func (r *CachingResolver) reloadForPrefetch(ctx context.Context, key string) ([]
 	return packed, ttl, true
 }
 
-func makeCacheKey(qtype uint16, name string) string {
-	return strconv.Itoa(int(qtype)) + ":" + strings.ToLower(strings.TrimSuffix(name, "."))
+func makeCacheKey(qtype uint16, name, ecsSubnet string) string {
+	return strconv.Itoa(int(qtype)) + "|" + strings.ToLower(strings.TrimSuffix(name, ".")) + "|" + ecsSubnet
 }
 
-func parseCacheKey(key string) (uint16, string, bool) {
-	idx := strings.IndexByte(key, ':')
-	if idx <= 0 || idx+1 >= len(key) {
-		return 0, "", false
+func parseCacheKey(key string) (uint16, string, string, bool) {
+	parts := strings.SplitN(key, "|", 3)
+	if len(parts) != 3 {
+		return 0, "", "", false
 	}
-	qt, err := strconv.Atoi(key[:idx])
+	qt, err := strconv.Atoi(parts[0])
 	if err != nil {
-		return 0, "", false
+		return 0, "", "", false
 	}
-	return uint16(qt), key[idx+1:], true
+	return uint16(qt), parts[1], parts[2], true
 }
 
 func isCacheableRequest(m *dns.Msg) bool {
@@ -170,7 +235,6 @@ func clampTTLs(m *dns.Msg, cfg config.CachingConfig) time.Duration {
 	maxSec := uint32(max(cfg.MaxTTLSec, 0))
 
 	if m.Rcode != dns.RcodeSuccess || len(m.Answer) == 0 {
-		// Negative cache (NXDOMAIN) for 60s
 		return 60 * time.Second
 	}
 
@@ -193,6 +257,16 @@ func clampTTLs(m *dns.Msg, cfg config.CachingConfig) time.Duration {
 	return time.Duration(lowest) * time.Second
 }
 
+func setStaleTTL(m *dns.Msg, ttl uint32) {
+	for _, sec := range [][]dns.RR{m.Answer, m.Ns, m.Extra} {
+		for _, rr := range sec {
+			if rr.Header().Rrtype != dns.TypeOPT {
+				rr.Header().Ttl = ttl
+			}
+		}
+	}
+}
+
 func ageTTLs(m *dns.Msg, baseTTL, remaining time.Duration) {
 	baseSec := uint32(max(int64(baseTTL/time.Second), 0))
 	remSec := uint32(max(int64(remaining/time.Second), 0))
@@ -203,7 +277,7 @@ func ageTTLs(m *dns.Msg, baseTTL, remaining time.Duration) {
 	for _, sec := range [][]dns.RR{m.Answer, m.Ns, m.Extra} {
 		for _, rr := range sec {
 			if rr.Header().Rrtype == dns.TypeOPT {
-				continue // OPT TTL carries EDNS flags, not a lifetime
+				continue
 			}
 			if rr.Header().Ttl > elapsed {
 				rr.Header().Ttl -= elapsed
