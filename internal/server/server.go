@@ -26,12 +26,18 @@ type Server struct {
 	store      *config.Store
 	chain      resolver.ChainedResolver
 	stats      *resolver.StatsResolver
+	blocking   *resolver.BlockingResolver
 	dnsServers []*dns.Server
 	webServer  *http.Server
 	tlsBundle  *TLSBundle
 }
 
-func New(store *config.Store, chain resolver.ChainedResolver, stats *resolver.StatsResolver) (*Server, error) {
+func New(
+	store *config.Store,
+	chain resolver.ChainedResolver,
+	stats *resolver.StatsResolver,
+	blocking *resolver.BlockingResolver,
+) (*Server, error) {
 	cfg := store.Get()
 
 	tlsBundle, err := BuildTLS(cfg.TLS)
@@ -43,13 +49,13 @@ func New(store *config.Store, chain resolver.ChainedResolver, stats *resolver.St
 		store:     store,
 		chain:     chain,
 		stats:     stats,
+		blocking:  blocking,
 		tlsBundle: tlsBundle,
 	}
 
 	mux := dns.NewServeMux()
 	mux.HandleFunc(".", s.onDNSRequest)
 
-	// Plain UDP & TCP DNS
 	if cfg.ListenDNS != "" {
 		s.dnsServers = append(s.dnsServers,
 			&dns.Server{Addr: cfg.ListenDNS, Net: "udp", Handler: mux, UDPSize: 65535},
@@ -57,7 +63,6 @@ func New(store *config.Store, chain resolver.ChainedResolver, stats *resolver.St
 		)
 	}
 
-	// Android Private DNS: DNS-over-TLS (DoT) on TCP Port 853
 	if cfg.ListenDoT != "" && tlsBundle != nil {
 		s.dnsServers = append(s.dnsServers, &dns.Server{
 			Addr:      cfg.ListenDoT,
@@ -67,12 +72,13 @@ func New(store *config.Store, chain resolver.ChainedResolver, stats *resolver.St
 		})
 	}
 
-	// Web Dashboard + REST API + DoH Endpoint
 	httpMux := http.NewServeMux()
 	httpMux.HandleFunc("GET /{$}", s.handleDashboard)
 	httpMux.HandleFunc("GET /api/config", s.handleGetConfig)
 	httpMux.HandleFunc("PUT /api/config", s.handlePutConfig)
 	httpMux.HandleFunc("GET /api/stats", s.handleGetStats)
+	httpMux.HandleFunc("GET /api/blocking/status", s.handleBlockingStatus)
+	httpMux.HandleFunc("POST /api/blocking/refresh", s.handleBlockingRefresh)
 	httpMux.HandleFunc("/dns-query", s.handleDoH)
 
 	s.webServer = &http.Server{
@@ -174,7 +180,7 @@ func (s *Server) executeSafe(ctx context.Context, req *model.Request) (reply *dn
 
 	resp, err := s.chain.Resolve(ctx, req)
 	if errors.Is(err, model.ErrRateLimited) {
-		return nil // Silent drop
+		return nil
 	}
 	if err != nil || resp == nil || resp.Res == nil {
 		fail := new(dns.Msg)
@@ -195,8 +201,6 @@ func extractClientID(serverName, baseDomain string) string {
 	}
 	return ""
 }
-
-// --- HTTP / Web Dashboard / DoH Handlers ---
 
 func (s *Server) handleDashboard(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
@@ -225,6 +229,17 @@ func (s *Server) handlePutConfig(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handleGetStats(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(s.stats.Snapshot())
+}
+
+func (s *Server) handleBlockingStatus(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(s.blocking.Status())
+}
+
+func (s *Server) handleBlockingRefresh(w http.ResponseWriter, r *http.Request) {
+	s.blocking.RefreshNow(context.Background())
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(map[string]string{"status": "refresh_started"})
 }
 
 func (s *Server) handleDoH(w http.ResponseWriter, r *http.Request) {
