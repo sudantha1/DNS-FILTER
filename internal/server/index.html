@@ -26,6 +26,7 @@
   .tag { padding:2px 7px; border-radius:6px; font-size:.74rem; font-weight:600; display:inline-block; }
   .RESOLVED { background:#172554; color:#60a5fa; }
   .CACHED,.CUSTOMDNS { background:#052e16; color:#4ade80; }
+  .STALE { background:#042f2e; color:#2dd4bf; }
   .BLOCKED,.REBIND { background:#450a0a; color:#f87171; }
   .ERROR { background:#431407; color:#fb923c; }
   .sub { font-size:.72rem; color:var(--muted); margin-top:2px; }
@@ -43,6 +44,7 @@
   .status-bar b { color:var(--text); }
   .toast { margin-left:12px; font-size:.85rem; color:var(--accent); }
   .hint { font-size:.78rem; color:var(--muted); margin-top:6px; line-height:1.4; }
+  .divider { border:none; border-top:1px solid var(--border); margin:18px 0 6px; }
   @media(max-width:650px){ .row,.row3 { grid-template-columns:1fr; } }
 </style>
 </head>
@@ -55,14 +57,14 @@
 <div class="grid">
   <div class="card"><div class="kpi-label">Total Queries</div><div class="kpi-val" id="kTotal">0</div></div>
   <div class="card"><div class="kpi-label">Blocked</div><div class="kpi-val" style="color:var(--danger)" id="kBlocked">0</div></div>
-  <div class="card"><div class="kpi-label">Cached</div><div class="kpi-val" style="color:var(--accent)" id="kCached">0</div></div>
+  <div class="card"><div class="kpi-label">Cached / Stale</div><div class="kpi-val" style="color:var(--accent)" id="kCached">0</div></div>
   <div class="card"><div class="kpi-label">Deny Rules</div><div class="kpi-val" style="color:var(--blue)" id="kRules">0</div></div>
 </div>
 
 <div class="tabs">
   <button class="tab active" onclick="showTab('logs',this)">Live Queries</button>
   <button class="tab" onclick="showTab('blocking',this)">Blocking &amp; Lists</button>
-  <button class="tab" onclick="showTab('settings',this)">Upstreams &amp; Cache</button>
+  <button class="tab" onclick="showTab('settings',this)">Upstreams, ECS &amp; Cache</button>
   <button class="tab" onclick="showTab('security',this)">Security &amp; Custom DNS</button>
   <button class="tab" onclick="showTab('tls',this)">Android Private DNS (DoT)</button>
 </div>
@@ -130,9 +132,36 @@
       <input type="number" id="fTimeout" min="1" max="30">
     </div>
   </div>
-  <label>Upstream DNS Servers (one per line: IP:53, https://..., tls://...)</label>
+  <label>Upstream DNS Servers (Use Google / Quad9-ECS for EDNS Client Subnet CDN routing)</label>
+  <div class="presets">
+    <button class="chip" onclick="setECSUpstreams()">Use ECS-Fast Preset (Google DoH + Quad9 ECS + 8.8.8.8)</button>
+  </div>
   <textarea id="fUpstreams"></textarea>
 
+  <hr class="divider">
+  <div class="row3">
+    <div>
+      <label>EDNS Client Subnet (ECS)</label>
+      <select id="fECSEnabled">
+        <option value="true">Enabled (Nearest CDN)</option>
+        <option value="false">Disabled</option>
+      </select>
+    </div>
+    <div>
+      <label>ECS Prefix Mask (IPv4 / IPv6)</label>
+      <div style="display:flex;gap:6px">
+        <input type="number" id="fECSv4" min="8" max="32" placeholder="24">
+        <input type="number" id="fECSv6" min="24" max="128" placeholder="56">
+      </div>
+    </div>
+    <div>
+      <label>Custom ECS IP Override (Optional)</label>
+      <input id="fECSCustom" placeholder="Auto (uses client IP)">
+    </div>
+  </div>
+  <p class="hint">Auto ECS sends your phone's anonymized /24 subnet so YouTube/Google/CDNs route to your nearest local edge server instead of the VPS region.</p>
+
+  <hr class="divider">
   <div class="row3">
     <div>
       <label>DNS Cache</label>
@@ -142,18 +171,22 @@
       </select>
     </div>
     <div>
-      <label>Background Prefetching</label>
-      <select id="fPrefetch">
-        <option value="true">Enabled (0ms Popular Hits)</option>
+      <label>Serve-Stale (RFC 8767)</label>
+      <select id="fServeStale">
+        <option value="true">Enabled (Instant 0ms + BG Refresh)</option>
         <option value="false">Disabled</option>
       </select>
     </div>
     <div>
-      <label>Max Cache Items</label>
-      <input type="number" id="fMaxItems" min="100" max="500000">
+      <label>Background Prefetching</label>
+      <select id="fPrefetch">
+        <option value="true">Enabled (Proactive Reload)</option>
+        <option value="false">Disabled</option>
+      </select>
     </div>
   </div>
-  <div class="row">
+  <div class="row3">
+    <div><label>Max Cache Items</label><input type="number" id="fMaxItems" min="100" max="500000"></div>
     <div><label>Min Cache TTL (sec)</label><input type="number" id="fMinTTL" min="0" max="86400"></div>
     <div><label>Max Cache TTL (sec)</label><input type="number" id="fMaxTTL" min="60" max="86400"></div>
   </div>
@@ -244,6 +277,14 @@ function addPreset(url) {
   }
 }
 
+function setECSUpstreams() {
+  document.getElementById('fUpstreams').value = [
+    'https://dns.google/dns-query',
+    'https://dns11.quad9.net/dns-query',
+    '8.8.8.8:53'
+  ].join('\n');
+}
+
 async function loadConfig() {
   const res = await fetch('/api/config');
   cfg = await res.json();
@@ -256,10 +297,16 @@ async function loadConfig() {
   document.getElementById('fDenylists').value = (cfg.blocking.denylists || []).join('\n');
   document.getElementById('fAllowlists').value = (cfg.blocking.allowlists || []).join('\n');
   document.getElementById('fCache').value = String(cfg.caching.enabled);
+  document.getElementById('fServeStale').value = String(cfg.caching.serve_stale !== false);
   document.getElementById('fPrefetch').value = String(cfg.caching.prefetch);
   document.getElementById('fMaxItems').value = cfg.caching.max_items || 10000;
   document.getElementById('fMinTTL').value = cfg.caching.min_ttl_sec ?? 60;
   document.getElementById('fMaxTTL').value = cfg.caching.max_ttl_sec || 3600;
+  const ecs = cfg.ecs || { enabled: true, ipv4_mask: 24, ipv6_mask: 56, custom_ip: '' };
+  document.getElementById('fECSEnabled').value = String(ecs.enabled);
+  document.getElementById('fECSv4').value = ecs.ipv4_mask || 24;
+  document.getElementById('fECSv6').value = ecs.ipv6_mask || 56;
+  document.getElementById('fECSCustom').value = ecs.custom_ip || '';
   document.getElementById('fRebind').value = String(cfg.security.rebinding_protection);
   document.getElementById('fRL').value = String(cfg.security.rate_limit_enabled);
   document.getElementById('fRLQPS').value = cfg.security.rate_limit_qps || 50;
@@ -292,10 +339,17 @@ async function saveConfig() {
   cfg.blocking.denylists = document.getElementById('fDenylists').value.split('\n').map(s => s.trim()).filter(Boolean);
   cfg.blocking.allowlists = document.getElementById('fAllowlists').value.split('\n').map(s => s.trim()).filter(Boolean);
   cfg.caching.enabled = document.getElementById('fCache').value === 'true';
+  cfg.caching.serve_stale = document.getElementById('fServeStale').value === 'true';
   cfg.caching.prefetch = document.getElementById('fPrefetch').value === 'true';
   cfg.caching.max_items = parseInt(document.getElementById('fMaxItems').value, 10) || 10000;
   cfg.caching.min_ttl_sec = parseInt(document.getElementById('fMinTTL').value, 10) || 0;
   cfg.caching.max_ttl_sec = parseInt(document.getElementById('fMaxTTL').value, 10) || 3600;
+  cfg.ecs = {
+    enabled: document.getElementById('fECSEnabled').value === 'true',
+    ipv4_mask: parseInt(document.getElementById('fECSv4').value, 10) || 24,
+    ipv6_mask: parseInt(document.getElementById('fECSv6').value, 10) || 56,
+    custom_ip: document.getElementById('fECSCustom').value.trim()
+  };
   cfg.security.rebinding_protection = document.getElementById('fRebind').value === 'true';
   cfg.security.rate_limit_enabled = document.getElementById('fRL').value === 'true';
   cfg.security.rate_limit_qps = parseInt(document.getElementById('fRLQPS').value, 10) || 50;
@@ -367,6 +421,7 @@ async function refreshStatus() {
     document.getElementById('cacheStatusBar').innerHTML =
       `Cache: <b>${c.enabled ? 'Active' : 'Disabled'}</b> | ` +
       `Entries: <b>${c.entries.toLocaleString()} / ${c.max_items.toLocaleString()}</b> | ` +
+      `Serve-Stale: <b>${c.serve_stale ? 'On' : 'Off'}</b> (<b>${(c.stale_hits || 0).toLocaleString()}</b> hits) | ` +
       `Prefetch: <b>${c.prefetch ? 'On' : 'Off'}</b> (<b>${c.prefetched.toLocaleString()}</b> reloaded)`;
 
     const rows = (s.recent || []).slice(0, 50).map(q => `
@@ -376,7 +431,7 @@ async function refreshStatus() {
         <td>${q.protocol}</td>
         <td>${q.domain}</td>
         <td>${q.qtype}</td>
-        <td><span class="tag ${q.status}">${q.status}</span>${(q.status === 'BLOCKED' || q.status === 'REBIND' || q.status === 'CUSTOMDNS') ? '<div class="sub">'+q.reason+'</div>' : ''}</td>
+        <td><span class="tag ${q.status}">${q.status}</span>${(q.status === 'BLOCKED' || q.status === 'REBIND' || q.status === 'CUSTOMDNS' || q.status === 'STALE') ? '<div class="sub">'+q.reason+'</div>' : ''}</td>
         <td>${q.latency_ms.toFixed(1)} ms</td>
       </tr>`).join('');
     document.getElementById('logBody').innerHTML = rows || '<tr><td colspan="7" style="color:var(--muted)">No queries yet...</td></tr>';
