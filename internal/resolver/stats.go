@@ -88,7 +88,7 @@ func (s *StatsResolver) Resolve(ctx context.Context, req *model.Request) (*model
 		switch resp.RType {
 		case model.ResponseBlocked, model.ResponseRebind:
 			s.blocked.Add(1)
-		case model.ResponseCached:
+		case model.ResponseCached, model.ResponseStale:
 			s.cached.Add(1)
 		}
 	}
