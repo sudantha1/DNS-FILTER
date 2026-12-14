@@ -31,11 +31,12 @@ func main() {
 	customDNS := resolver.NewCustomDNSResolver(store)
 	rebinding := resolver.NewRebindingResolver(store)
 	blocking := resolver.NewBlockingResolver(rootCtx, store, "./data/lists")
+	ecs := resolver.NewECSResolver(store)
 	caching := resolver.NewCachingResolver(rootCtx, store)
 	upstream := resolver.NewUpstreamResolver(store)
 
-	// Full Production Pipeline
-	chain := resolver.Chain(stats, rateLimit, customDNS, rebinding, blocking, caching, upstream)
+	// Ultra-Low Latency Pipeline: Stats -> RateLimit -> CustomDNS -> Rebinding -> Blocking -> ECS -> Caching -> Upstream
+	chain := resolver.Chain(stats, rateLimit, customDNS, rebinding, blocking, ecs, caching, upstream)
 
 	srv, err := server.New(store, chain, stats, blocking, caching)
 	if err != nil {
