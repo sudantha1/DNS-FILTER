@@ -38,11 +38,19 @@ type BlockingConfig struct {
 }
 
 type CachingConfig struct {
-	Enabled   bool `json:"enabled"`
-	MaxItems  int  `json:"max_items"`
-	MinTTLSec int  `json:"min_ttl_sec"`
-	MaxTTLSec int  `json:"max_ttl_sec"`
-	Prefetch  bool `json:"prefetch"`
+	Enabled    bool `json:"enabled"`
+	MaxItems   int  `json:"max_items"`
+	MinTTLSec  int  `json:"min_ttl_sec"`
+	MaxTTLSec  int  `json:"max_ttl_sec"`
+	Prefetch   bool `json:"prefetch"`
+	ServeStale bool `json:"serve_stale"`
+}
+
+type ECSConfig struct {
+	Enabled  bool   `json:"enabled"`
+	IPv4Mask uint8  `json:"ipv4_mask"` // Default 24
+	IPv6Mask uint8  `json:"ipv6_mask"` // Default 56
+	CustomIP string `json:"custom_ip"` // Optional fixed public IP/prefix override
 }
 
 type SecurityConfig struct {
@@ -61,6 +69,7 @@ type Config struct {
 	Upstreams UpstreamConfig    `json:"upstreams"`
 	Blocking  BlockingConfig    `json:"blocking"`
 	Caching   CachingConfig     `json:"caching"`
+	ECS       ECSConfig         `json:"ecs"`
 	Security  SecurityConfig    `json:"security"`
 	CustomDNS map[string]string `json:"custom_dns"`
 }
@@ -72,7 +81,7 @@ func Default() Config {
 		ListenWeb: ":8080",
 		Auth: AuthConfig{
 			Username: "admin",
-			Password: "", // Empty = no login prompt until you set one in Dashboard
+			Password: "",
 		},
 		TLS: TLSConfig{
 			Mode:     "none",
@@ -83,9 +92,9 @@ func Default() Config {
 			Strategy:   "parallel_best",
 			TimeoutSec: 3,
 			Servers: []string{
-				"https://cloudflare-dns.com/dns-query",
-				"https://dns.quad9.net/dns-query",
-				"1.1.1.1:53",
+				"https://dns.google/dns-query",
+				"https://dns11.quad9.net/dns-query",
+				"8.8.8.8:53",
 			},
 		},
 		Blocking: BlockingConfig{
@@ -96,11 +105,18 @@ func Default() Config {
 			Allowlists:  []string{},
 		},
 		Caching: CachingConfig{
-			Enabled:   true,
-			MaxItems:  10000,
-			MinTTLSec: 60,
-			MaxTTLSec: 3600,
-			Prefetch:  true,
+			Enabled:    true,
+			MaxItems:   10000,
+			MinTTLSec:  60,
+			MaxTTLSec:  3600,
+			Prefetch:   true,
+			ServeStale: true,
+		},
+		ECS: ECSConfig{
+			Enabled:  true,
+			IPv4Mask: 24,
+			IPv6Mask: 56,
+			CustomIP: "",
 		},
 		Security: SecurityConfig{
 			RebindingProtection: true,
@@ -159,6 +175,12 @@ func (s *Store) Replace(next Config) error {
 	}
 	if next.Upstreams.Strategy != "random" {
 		next.Upstreams.Strategy = "parallel_best"
+	}
+	if next.ECS.IPv4Mask == 0 || next.ECS.IPv4Mask > 32 {
+		next.ECS.IPv4Mask = 24
+	}
+	if next.ECS.IPv6Mask == 0 || next.ECS.IPv6Mask > 128 {
+		next.ECS.IPv6Mask = 56
 	}
 	if next.CustomDNS == nil {
 		next.CustomDNS = map[string]string{}
