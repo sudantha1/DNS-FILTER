@@ -11,6 +11,7 @@ import (
 	"log"
 	"net"
 	"net/http"
+	"runtime"
 	"strings"
 	"time"
 
@@ -62,8 +63,18 @@ func New(
 
 	if cfg.ListenDNS != "" {
 		s.dnsServers = append(s.dnsServers,
-			&dns.Server{Addr: cfg.ListenDNS, Net: "udp", Handler: mux, UDPSize: 65535},
-			&dns.Server{Addr: cfg.ListenDNS, Net: "tcp", Handler: mux},
+			&dns.Server{
+				Addr:          cfg.ListenDNS,
+				Net:           "udp",
+				Handler:       mux,
+				UDPSize:       65535,
+				MsgAcceptFunc: acceptUDPQuery,
+			},
+			&dns.Server{
+				Addr:    cfg.ListenDNS,
+				Net:     "tcp",
+				Handler: mux,
+			},
 		)
 	}
 
@@ -328,4 +339,18 @@ func (s *Server) handleDoH(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Content-Type", "application/dns-message")
 	_, _ = w.Write(out)
+}
+
+func acceptUDPQuery(dh dns.Header) dns.MsgAcceptAction {
+	action := dns.DefaultMsgAcceptFunc(dh)
+	if action == dns.MsgAccept {
+		growQueryStack()
+	}
+	return action
+}
+
+//go:noinline
+func growQueryStack() {
+	var buf [8192]byte
+	runtime.KeepAlive(&buf)
 }
