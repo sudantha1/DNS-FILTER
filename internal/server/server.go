@@ -69,7 +69,7 @@ func New(store *config.Store, chain resolver.ChainedResolver, stats *resolver.St
 
 	// Web Dashboard + REST API + DoH Endpoint
 	httpMux := http.NewServeMux()
-	httpMux.HandleFunc("GET /", s.handleDashboard)
+	httpMux.HandleFunc("GET /{$}", s.handleDashboard)
 	httpMux.HandleFunc("GET /api/config", s.handleGetConfig)
 	httpMux.HandleFunc("PUT /api/config", s.handlePutConfig)
 	httpMux.HandleFunc("GET /api/stats", s.handleGetStats)
