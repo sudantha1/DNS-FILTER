@@ -100,7 +100,7 @@ func NewBlockingResolver(ctx context.Context, store *config.Store, cacheDir stri
 
 func (r *BlockingResolver) Name() string { return "blocking" }
 
-func (r *BlockingResolver) onConfigChange(ctx context.Context, cfg config.Blocking) {
+func (r *BlockingResolver) onConfigChange(ctx context.Context, cfg config.BlockingConfig) {
 	cur := r.state.Load()
 	// Apply toggle/mode/TTL changes immediately without waiting for downloads.
 	r.state.Store(&blockingState{
@@ -124,7 +124,7 @@ func (r *BlockingResolver) RefreshNow(ctx context.Context) {
 	go r.reloadLists(ctx, r.store.Get().Blocking, true)
 }
 
-func (r *BlockingResolver) reloadLists(ctx context.Context, cfg config.Blocking, forceDownload bool) {
+func (r *BlockingResolver) reloadLists(ctx context.Context, cfg config.BlockingConfig, forceDownload bool) {
 	r.refreshMu.Lock()
 	defer r.refreshMu.Unlock()
 
