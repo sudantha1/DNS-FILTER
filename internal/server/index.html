@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
 <title>FluxDNS</title>
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 2L4 5v6.09c0 5.05 3.41 9.76 8 10.91 4.59-1.15 8-5.86 8-10.91V5l-8-3z' fill='%232563eb'/%3E%3C/svg%3E">
 <style>
@@ -12,90 +12,93 @@
     --blue:#2563eb; --blue-l:#3b82f6; --red:#ef4444; --green:#22c55e; --amber:#f59e0b; --teal:#14b8a6;
   }
   * { box-sizing:border-box; margin:0; padding:0; font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Inter,sans-serif; }
-  body { background:var(--bg); color:var(--text); min-height:100vh; font-size:14px; line-height:1.45; }
+  html, body { background:var(--bg); color:var(--text); min-height:100vh; font-size:14px; line-height:1.45; overflow-x:hidden; max-width:100vw; }
   a { color:var(--blue-l); text-decoration:none; }
   a:hover { text-decoration:underline; }
 
   /* Login Screen */
   #loginView { display:none; min-height:100vh; align-items:center; justify-content:center; padding:20px; background:radial-gradient(circle at top,#1a2234 0%,var(--bg) 55%); }
-  .login-card { width:100%; max-width:390px; background:var(--surface); border:1px solid var(--border); border-radius:14px; padding:32px 28px; box-shadow:0 20px 50px rgba(0,0,0,.5); }
+  .login-card { width:100%; max-width:390px; background:var(--surface); border:1px solid var(--border); border-radius:14px; padding:32px 26px; box-shadow:0 20px 50px rgba(0,0,0,.5); }
   .login-logo { display:flex; align-items:center; justify-content:center; gap:10px; margin-bottom:8px; font-size:1.5rem; font-weight:700; }
   .login-sub { text-align:center; color:var(--muted); font-size:.86rem; margin-bottom:24px; }
   .login-err { background:rgba(239,68,68,.12); border:1px solid rgba(239,68,68,.35); color:#fca5a5; padding:9px 12px; border-radius:8px; font-size:.82rem; margin-bottom:14px; display:none; }
 
-  /* Topbar & NextDNS-style Tabs */
+  /* Topbar & Responsive Tabs */
   #appView { display:none; }
   .topbar { background:var(--surface); border-bottom:1px solid var(--border); position:sticky; top:0; z-index:40; }
   .topbar-inner { max-width:1120px; margin:auto; padding:12px 18px 0; }
   .brand-row { display:flex; align-items:center; justify-content:space-between; gap:10px; margin-bottom:10px; flex-wrap:wrap; }
-  .brand-left { display:flex; align-items:center; gap:12px; }
-  .brand { display:flex; align-items:center; gap:8px; font-size:1.18rem; font-weight:700; letter-spacing:-.2px; }
-  .profile-pill { background:var(--surface-2); border:1px solid var(--border); color:var(--text); padding:4px 11px; border-radius:7px; font-size:.8rem; font-weight:500; }
-  .brand-right { display:flex; align-items:center; gap:8px; }
-  .ram-pill { font-size:.75rem; color:var(--green); background:rgba(34,197,94,.1); border:1px solid rgba(34,197,94,.28); padding:4px 10px; border-radius:99px; font-family:monospace; }
-  .user-btn { background:var(--surface-2); border:1px solid var(--border); color:var(--text); padding:5px 11px; border-radius:7px; font-size:.8rem; cursor:pointer; transition:.15s; }
+  .brand-left { display:flex; align-items:center; gap:10px; min-width:0; flex-wrap:wrap; }
+  .brand { display:flex; align-items:center; gap:8px; font-size:1.15rem; font-weight:700; letter-spacing:-.2px; white-space:nowrap; }
+  .profile-pill { background:var(--surface-2); border:1px solid var(--border); color:var(--text); padding:4px 10px; border-radius:7px; font-size:.78rem; font-weight:500; max-width:240px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .brand-right { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+  .ram-pill { font-size:.74rem; color:var(--green); background:rgba(34,197,94,.1); border:1px solid rgba(34,197,94,.28); padding:4px 9px; border-radius:99px; font-family:monospace; white-space:nowrap; }
+  .user-btn { background:var(--surface-2); border:1px solid var(--border); color:var(--text); padding:5px 11px; border-radius:7px; font-size:.78rem; cursor:pointer; transition:.15s; white-space:nowrap; }
   .user-btn:hover { border-color:var(--red); color:#fca5a5; }
 
-  .nav-tabs { display:flex; gap:2px; overflow-x:auto; scrollbar-width:thin; }
-  .nav-tabs::-webkit-scrollbar { height:3px; }
-  .nav-tabs::-webkit-scrollbar-thumb { background:var(--border); border-radius:99px; }
-  .nav-tab { background:transparent; border:1px solid transparent; border-bottom:none; color:var(--blue-l); padding:8px 12px; border-radius:8px 8px 0 0; cursor:pointer; font-size:.85rem; font-weight:500; white-space:nowrap; transition:.15s; }
+  .nav-tabs { display:flex; gap:2px; overflow-x:auto; -webkit-overflow-scrolling:touch; scrollbar-width:none; }
+  .nav-tabs::-webkit-scrollbar { display:none; }
+  .nav-tab { background:transparent; border:1px solid transparent; border-bottom:none; color:var(--blue-l); padding:8px 12px; border-radius:8px 8px 0 0; cursor:pointer; font-size:.85rem; font-weight:500; white-space:nowrap; flex-shrink:0; transition:.15s; }
   .nav-tab:hover { color:#93c5fd; }
   .nav-tab.active { background:var(--bg); border-color:var(--border); color:var(--text); position:relative; top:1px; }
 
   /* Main Container */
-  .main { max-width:1120px; margin:22px auto 60px; padding:0 18px; }
+  .main { max-width:1120px; margin:20px auto 60px; padding:0 18px; }
   .panel { display:none; }
   .panel.active { display:block; }
 
-  /* Cards & Grids */
-  .card { background:var(--surface); border:1px solid var(--border); border-radius:10px; overflow:hidden; margin-bottom:18px; }
-  .card-head { padding:15px 18px; border-bottom:1px solid var(--border); display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; }
-  .card-title { font-size:1.02rem; font-weight:600; }
-  .card-desc { font-size:.82rem; color:var(--muted); margin-top:3px; }
-  .card-body { padding:18px; }
-  .grid2 { display:grid; grid-template-columns:1fr 1fr; gap:18px; margin-bottom:18px; }
-  .grid3 { display:grid; grid-template-columns:repeat(3,1fr); gap:16px; margin-bottom:18px; }
-  .kpi-card { background:var(--surface); border:1px solid var(--border); border-radius:10px; padding:22px 16px; text-align:center; }
-  .kpi-num { font-size:2rem; font-weight:700; letter-spacing:-.5px; }
-  .kpi-sub { font-size:.82rem; color:var(--muted); margin-top:4px; }
+  /* Analytics Filter Bar (NextDNS Style) */
+  .analytics-bar { display:flex; justify-content:space-between; align-items:center; gap:10px; margin-bottom:16px; flex-wrap:wrap; }
+  .analytics-select { width:auto; min-width:160px; background:var(--surface); border:1px solid var(--border); color:var(--text); padding:8px 12px; border-radius:8px; font-size:.84rem; font-weight:500; cursor:pointer; }
 
-  /* List Rows & Real App/Favicon Icons */
+  /* Cards & Grids */
+  .card { background:var(--surface); border:1px solid var(--border); border-radius:10px; overflow:hidden; margin-bottom:16px; }
+  .card-head { padding:14px 18px; border-bottom:1px solid var(--border); display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; }
+  .card-title { font-size:1rem; font-weight:600; }
+  .card-desc { font-size:.81rem; color:var(--muted); margin-top:3px; }
+  .card-body { padding:16px 18px; }
+  .grid2 { display:grid; grid-template-columns:1fr 1fr; gap:16px; margin-bottom:16px; }
+  .grid3 { display:grid; grid-template-columns:repeat(3,1fr); gap:14px; margin-bottom:16px; }
+  .kpi-card { background:var(--surface); border:1px solid var(--border); border-radius:10px; padding:20px 14px; text-align:center; }
+  .kpi-num { font-size:clamp(1.35rem, 3.2vw, 2rem); font-weight:700; letter-spacing:-.5px; }
+  .kpi-sub { font-size:.8rem; color:var(--muted); margin-top:4px; }
+
+  /* List Rows & Icons */
   .list-row { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:11px 18px; border-bottom:1px solid var(--border); }
   .list-row:last-child { border-bottom:none; }
   .list-row.blocked-row { border-left:3px solid var(--red); padding-left:15px; }
-  .row-left { display:flex; align-items:center; gap:10px; min-width:0; }
-  .row-main { font-weight:500; word-break:break-all; }
-  .row-meta { font-size:.78rem; color:var(--muted); margin-top:2px; display:flex; align-items:center; gap:6px; flex-wrap:wrap; }
-  .row-val { color:var(--muted); font-variant-numeric:tabular-nums; font-size:.88rem; white-space:nowrap; }
-  .icon-box { width:22px; height:22px; border-radius:6px; display:inline-flex; align-items:center; justify-content:center; flex-shrink:0; overflow:hidden; background:var(--surface-2); position:relative; }
+  .row-left { display:flex; align-items:center; gap:10px; min-width:0; flex:1; }
+  .row-main { font-weight:500; overflow-wrap:anywhere; word-break:break-word; }
+  .row-meta { font-size:.77rem; color:var(--muted); margin-top:2px; display:flex; align-items:center; gap:6px; flex-wrap:wrap; overflow-wrap:anywhere; }
+  .row-val { color:var(--muted); font-variant-numeric:tabular-nums; font-size:.86rem; white-space:nowrap; flex-shrink:0; }
+  .icon-box { width:22px; height:22px; border-radius:6px; display:inline-flex; align-items:center; justify-content:center; flex-shrink:0; overflow:hidden; background:var(--surface-2); }
   .icon-box img { width:20px; height:20px; object-fit:contain; border-radius:4px; display:block; }
   .icon-fallback { width:22px; height:22px; border-radius:6px; display:inline-flex; align-items:center; justify-content:center; font-size:.72rem; font-weight:700; color:#fff; flex-shrink:0; }
   .flag-img { width:16px; height:12px; object-fit:cover; border-radius:2px; vertical-align:-1px; display:inline-block; flex-shrink:0; }
-  .icon-btn { background:transparent; border:none; color:var(--muted); cursor:pointer; font-size:1.15rem; padding:4px 8px; border-radius:6px; }
+  .icon-btn { background:transparent; border:none; color:var(--muted); cursor:pointer; font-size:1.2rem; padding:4px 8px; border-radius:6px; flex-shrink:0; }
   .icon-btn:hover { color:var(--red); background:rgba(239,68,68,.1); }
 
   /* Forms & Buttons */
   label { display:block; font-size:.8rem; color:var(--muted); margin:12px 0 5px; font-weight:500; }
   input,select,textarea { width:100%; background:#0e1013; color:var(--text); border:1px solid var(--border); border-radius:8px; padding:9px 12px; font-size:.88rem; outline:none; }
   input:focus,select:focus,textarea:focus { border-color:var(--blue-l); }
-  textarea { min-height:96px; font-family:ui-monospace,SFMono-Regular,Menlo,monospace; font-size:.83rem; }
-  .btn { background:var(--blue); color:#fff; border:none; padding:9px 16px; border-radius:7px; font-weight:600; font-size:.83rem; cursor:pointer; letter-spacing:.2px; display:inline-flex; align-items:center; gap:6px; transition:.15s; }
+  textarea { min-height:94px; font-family:ui-monospace,SFMono-Regular,Menlo,monospace; font-size:.82rem; }
+  .btn { background:var(--blue); color:#fff; border:none; padding:9px 15px; border-radius:7px; font-weight:600; font-size:.82rem; cursor:pointer; letter-spacing:.2px; display:inline-flex; align-items:center; gap:6px; transition:.15s; white-space:nowrap; flex-shrink:0; }
   .btn:hover { background:#1d4ed8; }
-  .btn-sec { background:var(--surface-2); color:var(--text); border:1px solid var(--border); padding:8px 14px; border-radius:7px; font-weight:600; font-size:.82rem; cursor:pointer; transition:.15s; }
+  .btn-sec { background:var(--surface-2); color:var(--text); border:1px solid var(--border); padding:8px 13px; border-radius:7px; font-weight:600; font-size:.81rem; cursor:pointer; transition:.15s; white-space:nowrap; flex-shrink:0; }
   .btn-sec:hover { border-color:var(--muted); }
   .btn-sec.copied { background:rgba(34,197,94,.16); border-color:var(--green); color:#4ade80; }
-  .btn-danger { background:rgba(239,68,68,.14); color:#fca5a5; border:1px solid rgba(239,68,68,.3); padding:8px 14px; border-radius:7px; font-weight:600; font-size:.82rem; cursor:pointer; }
-  .btn-olive { background:#84cc16; color:#0f172a; border:none; padding:9px 16px; border-radius:7px; font-weight:700; font-size:.82rem; cursor:pointer; }
-  .btn-sm { padding:5px 11px; font-size:.76rem; }
+  .btn-danger { background:rgba(239,68,68,.14); color:#fca5a5; border:1px solid rgba(239,68,68,.3); padding:8px 13px; border-radius:7px; font-weight:600; font-size:.81rem; cursor:pointer; white-space:nowrap; flex-shrink:0; }
+  .btn-olive { background:#84cc16; color:#0f172a; border:none; padding:9px 15px; border-radius:7px; font-weight:700; font-size:.81rem; cursor:pointer; white-space:nowrap; }
+  .btn-sm { padding:5px 11px; font-size:.75rem; }
   .btn-row { display:flex; gap:10px; flex-wrap:wrap; margin-top:14px; align-items:center; }
 
   /* Preset Highlight Buttons */
   .preset-bar { display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
   .preset-btn {
     background:var(--surface-2); color:var(--muted); border:1px solid var(--border);
-    padding:7px 13px; border-radius:8px; font-size:.8rem; font-weight:600; cursor:pointer;
-    display:inline-flex; align-items:center; gap:6px; transition:.18s;
+    padding:7px 12px; border-radius:8px; font-size:.79rem; font-weight:600; cursor:pointer;
+    display:inline-flex; align-items:center; gap:6px; transition:.18s; white-space:nowrap;
   }
   .preset-btn:hover { border-color:var(--blue-l); color:var(--text); }
   .preset-btn.active {
@@ -112,76 +115,129 @@
   .switch input:checked + .slider:before { transform:translateX(19px); }
 
   /* Progress Bars */
-  .pbar-bg { height:7px; background:#0e1013; border-radius:99px; overflow:hidden; margin-top:12px; border:1px solid var(--border); }
+  .pbar-bg { height:7px; background:#0e1013; border-radius:99px; overflow:hidden; margin-top:10px; border:1px solid var(--border); }
   .pbar-fill { height:100%; border-radius:99px; transition:width .4s ease; }
 
   /* Badges & Tags */
-  .tag { padding:2px 8px; border-radius:5px; font-size:.72rem; font-weight:600; display:inline-block; }
+  .tag { padding:2px 7px; border-radius:5px; font-size:.71rem; font-weight:600; display:inline-block; white-space:nowrap; }
   .RESOLVED { background:rgba(59,130,246,.16); color:#60a5fa; }
   .CACHED,.CUSTOMDNS { background:rgba(34,197,94,.16); color:#4ade80; }
   .STALE { background:rgba(20,184,166,.16); color:#2dd4bf; }
   .BLOCKED,.REBIND { background:rgba(239,68,68,.18); color:#f87171; }
   .ERROR { background:rgba(245,158,11,.18); color:#fbbf24; }
-  .proto-badge { font-size:.72rem; padding:2px 6px; border-radius:4px; background:var(--surface-2); color:var(--muted); border:1px solid var(--border); }
+  .proto-badge { font-size:.7rem; padding:2px 6px; border-radius:4px; background:var(--surface-2); color:var(--muted); border:1px solid var(--border); white-space:nowrap; }
 
   /* Charts & World Map */
   .chart-wrap { width:100%; overflow:hidden; }
-  .donut-wrap { display:flex; align-items:center; gap:24px; flex-wrap:wrap; justify-content:center; padding:8px 0; }
-  .legend-item { display:flex; align-items:center; gap:8px; font-size:.84rem; margin:6px 0; }
+  .donut-wrap { display:flex; align-items:center; gap:20px; flex-wrap:wrap; justify-content:center; padding:8px 0; }
+  .legend-item { display:flex; align-items:center; gap:8px; font-size:.83rem; margin:6px 0; }
   .legend-dot { width:9px; height:9px; border-radius:50%; flex-shrink:0; }
 
-  #mapBox { position:relative; width:100%; min-height:330px; display:flex; align-items:center; justify-content:center; }
-  #worldSvg { width:100%; height:auto; max-height:440px; display:block; }
+  #mapBox { position:relative; width:100%; min-height:220px; display:flex; align-items:center; justify-content:center; }
+  #worldSvg { width:100%; height:auto; max-height:430px; display:block; }
   #worldSvg path { stroke:#334155; stroke-width:.55; transition:fill .15s, stroke .15s; cursor:pointer; }
   #worldSvg path:hover, #worldSvg path.hl { stroke:#93c5fd; stroke-width:1.25; filter:brightness(1.22); }
   #mapTooltip {
     position:fixed; pointer-events:none; display:none; z-index:99;
     background:#1e232a; border:1px solid #3b4452; border-radius:8px;
-    padding:12px 14px; min-width:195px; box-shadow:0 12px 30px rgba(0,0,0,.65);
+    padding:12px 14px; min-width:190px; max-width:260px; box-shadow:0 12px 30px rgba(0,0,0,.65);
   }
-  .tt-country { font-weight:700; font-size:.92rem; margin-bottom:2px; display:flex; align-items:center; gap:7px; }
-  .tt-count { font-size:.82rem; color:var(--muted); margin-bottom:8px; }
-  .tt-head { font-size:.7rem; font-weight:700; color:var(--blue-l); letter-spacing:.5px; margin-bottom:4px; }
-  .tt-dom { font-size:.78rem; color:#e2e8f0; line-height:1.5; }
+  .tt-country { font-weight:700; font-size:.9rem; margin-bottom:2px; display:flex; align-items:center; gap:7px; }
+  .tt-count { font-size:.8rem; color:var(--muted); margin-bottom:8px; }
+  .tt-head { font-size:.68rem; font-weight:700; color:var(--blue-l); letter-spacing:.5px; margin-bottom:4px; }
+  .tt-dom { font-size:.76rem; color:#e2e8f0; line-height:1.5; word-break:break-all; }
   .country-chips { display:flex; flex-wrap:wrap; gap:8px; margin-top:14px; }
-  .c-chip { background:var(--surface-2); border:1px solid var(--border); padding:6px 11px; border-radius:7px; font-size:.8rem; display:inline-flex; gap:7px; align-items:center; cursor:pointer; transition:.15s; }
+  .c-chip { background:var(--surface-2); border:1px solid var(--border); padding:6px 10px; border-radius:7px; font-size:.79rem; display:inline-flex; gap:6px; align-items:center; cursor:pointer; transition:.15s; }
   .c-chip:hover { border-color:var(--blue-l); background:#252b34; }
 
   /* Setup Endpoints */
   .ep-row { display:flex; justify-content:space-between; align-items:center; padding:12px 18px; border-bottom:1px solid var(--border); gap:12px; }
   .ep-row:last-child { border-bottom:none; }
-  .ep-val { font-family:ui-monospace,monospace; font-size:.85rem; color:#e2e8f0; display:flex; align-items:center; gap:8px; word-break:break-all; }
-  .status-banner { display:flex; align-items:center; gap:12px; padding:15px 18px; background:var(--surface); border:1px solid var(--border); border-radius:10px; margin-bottom:18px; }
+  .ep-label { color:var(--muted); font-size:.84rem; }
+  .ep-val { font-family:ui-monospace,monospace; font-size:.84rem; color:#e2e8f0; display:flex; align-items:center; gap:10px; min-width:0; }
+  .ep-text { overflow-wrap:anywhere; word-break:break-all; }
+  .status-banner { display:flex; align-items:center; gap:12px; padding:14px 16px; background:var(--surface); border:1px solid var(--border); border-radius:10px; margin-bottom:16px; }
   .dot-ok { width:10px; height:10px; border-radius:50%; background:var(--green); box-shadow:0 0 10px var(--green); flex-shrink:0; }
 
   /* Modal */
-  .modal-bg { position:fixed; inset:0; background:rgba(0,0,0,.72); display:none; align-items:center; justify-content:center; z-index:80; padding:16px; }
+  .modal-bg { position:fixed; inset:0; background:rgba(0,0,0,.74); display:none; align-items:center; justify-content:center; z-index:80; padding:14px; }
   .modal-bg.open { display:flex; }
-  .modal { background:var(--surface); border:1px solid var(--border); border-radius:12px; width:100%; max-width:560px; max-height:85vh; display:flex; flex-direction:column; overflow:hidden; box-shadow:0 24px 60px rgba(0,0,0,.65); }
-  .modal-head { padding:15px 18px; border-bottom:1px solid var(--border); display:flex; justify-content:space-between; align-items:center; font-size:1.05rem; font-weight:600; }
+  .modal { background:var(--surface); border:1px solid var(--border); border-radius:12px; width:100%; max-width:560px; max-height:86vh; display:flex; flex-direction:column; overflow:hidden; box-shadow:0 24px 60px rgba(0,0,0,.65); }
+  .modal-head { padding:14px 18px; border-bottom:1px solid var(--border); display:flex; justify-content:space-between; align-items:center; font-size:1rem; font-weight:600; }
   .modal-body { overflow-y:auto; }
 
-  /* Logs Table */
-  .log-controls { display:flex; gap:10px; flex-wrap:wrap; margin-bottom:14px; align-items:center; }
-  .log-controls input { max-width:300px; }
-  .filter-pill { background:var(--surface-2); border:1px solid var(--border); color:var(--muted); padding:6px 12px; border-radius:7px; cursor:pointer; font-size:.8rem; font-weight:500; }
+  /* Logs Controls & Desktop Table + Mobile Card Layout */
+  .log-controls { display:flex; gap:8px; flex-wrap:wrap; margin-bottom:14px; align-items:center; }
+  .log-search { flex:1; min-width:200px; max-width:340px; }
+  .filter-pills { display:flex; gap:6px; flex-wrap:wrap; align-items:center; }
+  .filter-pill { background:var(--surface-2); border:1px solid var(--border); color:var(--muted); padding:6px 11px; border-radius:7px; cursor:pointer; font-size:.79rem; font-weight:500; white-space:nowrap; }
   .filter-pill.active { background:var(--blue); border-color:var(--blue); color:#fff; }
-  table { width:100%; border-collapse:collapse; font-size:.83rem; }
-  th,td { text-align:left; padding:10px 12px; border-bottom:1px solid var(--border); }
-  th { color:var(--muted); font-weight:500; background:var(--surface-2); }
+
+  .logs-desktop { display:block; overflow-x:auto; }
+  .logs-mobile { display:none; }
+  table { width:100%; border-collapse:collapse; font-size:.82rem; }
+  th,td { text-align:left; padding:10px 12px; border-bottom:1px solid var(--border); vertical-align:middle; }
+  th { color:var(--muted); font-weight:500; background:var(--surface-2); white-space:nowrap; }
+  .ts-date { font-size:.73rem; color:var(--dim); display:block; }
+  .ts-time { font-size:.8rem; color:var(--text); font-variant-numeric:tabular-nums; white-space:nowrap; }
+
+  /* Mobile Log Card */
+  .m-log-card { padding:12px 14px; border-bottom:1px solid var(--border); display:flex; flex-direction:column; gap:7px; }
+  .m-log-card:last-child { border-bottom:none; }
+  .m-log-card.is-blk { border-left:3px solid var(--red); padding-left:11px; }
+  .m-log-top { display:flex; align-items:flex-start; justify-content:space-between; gap:8px; }
+  .m-log-dom { display:flex; align-items:flex-start; gap:8px; min-width:0; flex:1; }
+  .m-log-dom-txt { font-weight:600; font-size:.86rem; overflow-wrap:anywhere; word-break:break-word; line-height:1.3; }
+  .m-log-reason { font-size:.76rem; color:var(--muted); overflow-wrap:anywhere; }
+  .m-log-foot { display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap; font-size:.74rem; color:var(--muted); padding-top:2px; }
+  .m-log-meta { display:flex; align-items:center; gap:6px; flex-wrap:wrap; }
+
+  .load-more-bar { padding:14px; text-align:center; color:var(--muted); font-size:.82rem; border-top:1px solid var(--border); }
 
   /* Day Chips */
   .day-chips { display:flex; gap:6px; flex-wrap:wrap; margin-top:6px; }
-  .day-chip { padding:6px 11px; border-radius:7px; border:1px solid var(--border); background:#0e1013; color:var(--muted); cursor:pointer; font-size:.8rem; font-weight:600; }
+  .day-chip { padding:6px 11px; border-radius:7px; border:1px solid var(--border); background:#0e1013; color:var(--muted); cursor:pointer; font-size:.79rem; font-weight:600; }
   .day-chip.on { background:var(--blue); border-color:var(--blue); color:#fff; }
 
   /* Toast */
-  #toast { position:fixed; bottom:22px; right:22px; background:#1e293b; color:#f8fafc; border:1px solid var(--blue-l); padding:11px 18px; border-radius:9px; font-size:.85rem; font-weight:500; display:none; z-index:100; box-shadow:0 10px 30px rgba(0,0,0,.5); }
+  #toast { position:fixed; bottom:18px; right:18px; left:auto; max-width:calc(100vw - 36px); background:#1e293b; color:#f8fafc; border:1px solid var(--blue-l); padding:10px 16px; border-radius:9px; font-size:.84rem; font-weight:500; display:none; z-index:100; box-shadow:0 10px 30px rgba(0,0,0,.5); }
 
-  @media(max-width:780px){
-    .grid2,.grid3 { grid-template-columns:1fr; }
+  /* ==================== MOBILE BREAKPOINT ==================== */
+  @media(max-width:768px){
     .topbar-inner { padding:10px 12px 0; }
-    .main { padding:0 12px; }
+    .brand-row { gap:8px; margin-bottom:8px; }
+    .brand { font-size:1.05rem; }
+    .profile-pill { max-width:170px; font-size:.74rem; padding:3px 8px; }
+    .brand-right { width:100%; justify-content:space-between; }
+    .nav-tab { padding:8px 11px; font-size:.83rem; }
+    .main { margin:14px auto 50px; padding:0 12px; }
+
+    .grid2 { grid-template-columns:1fr; gap:14px; }
+    .grid3 { grid-template-columns:repeat(3,1fr); gap:8px; }
+    .kpi-card { padding:14px 8px; }
+    .kpi-num { font-size:1.3rem; }
+    .kpi-sub { font-size:.72rem; }
+
+    .card-head { padding:13px 14px; }
+    .card-body { padding:14px; }
+    .list-row { padding:11px 14px; }
+    .list-row.blocked-row { padding-left:11px; }
+
+    /* Setup Endpoints stack cleanly on mobile */
+    .ep-row { flex-direction:column; align-items:flex-start; gap:6px; padding:12px 14px; }
+    .ep-val { width:100%; justify-content:space-between; font-size:.8rem; }
+
+    /* Analytics filter selects fit side by side */
+    .analytics-bar { gap:8px; }
+    .analytics-select { flex:1; min-width:135px; font-size:.8rem; padding:8px 10px; }
+
+    /* Logs switch to zero-overflow Mobile Cards */
+    .logs-desktop { display:none; }
+    .logs-mobile { display:block; }
+    .log-search { max-width:100%; width:100%; }
+
+    /* Settings 3-col inputs stack on mobile */
+    #tab-settings .grid3, #tab-setup .grid2 { grid-template-columns:1fr; gap:10px; }
   }
 </style>
 </head>
@@ -213,17 +269,17 @@
       <div class="brand-row">
         <div class="brand-left">
           <div class="brand">
-            <svg width="23" height="23" viewBox="0 0 24 24" fill="none"><path d="M12 2L4 5v6.09c0 5.05 3.41 9.76 8 10.91 4.59-1.15 8-5.86 8-10.91V5l-8-3z" fill="#2563eb"/></svg>
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none"><path d="M12 2L4 5v6.09c0 5.05 3.41 9.76 8 10.91 4.59-1.15 8-5.86 8-10.91V5l-8-3z" fill="#2563eb"/></svg>
             <span>FluxDNS</span>
           </div>
-          <span class="profile-pill" id="profilePill">Private DNS Engine</span>
+          <span class="profile-pill" id="profilePill">Private DNS</span>
         </div>
         <div class="brand-right">
           <span class="ram-pill" id="ramBadge">RAM: -- MB</span>
           <button type="button" class="user-btn" id="logoutBtn" style="display:none" onclick="doLogout()">Logout</button>
         </div>
       </div>
-      <div class="nav-tabs">
+      <div class="nav-tabs" id="navTabs">
         <button class="nav-tab" data-tab="setup" onclick="switchTab('setup')">Setup</button>
         <button class="nav-tab" data-tab="security" onclick="switchTab('security')">Security</button>
         <button class="nav-tab" data-tab="privacy" onclick="switchTab('privacy')">Privacy</button>
@@ -245,7 +301,7 @@
         <div class="dot-ok"></div>
         <div>
           <div style="font-weight:600">FluxDNS is running and filtering queries</div>
-          <div style="font-size:.82rem;color:var(--muted)">Ultra-low latency DNS-over-TLS (DoT), DNS-over-HTTPS (DoH) and UDP/TCP active.</div>
+          <div style="font-size:.81rem;color:var(--muted)">Ultra-low latency DNS-over-TLS (DoT), DNS-over-HTTPS (DoH) and UDP/TCP active.</div>
         </div>
       </div>
 
@@ -254,10 +310,22 @@
           <div class="card-head">
             <div><div class="card-title">Endpoints</div><div class="card-desc">Configure your phone, browser, or router with these endpoints.</div></div>
           </div>
-          <div class="ep-row"><span style="color:var(--muted)">DNS-over-TLS (Android Private DNS)</span><div class="ep-val"><span id="epDoT">Not configured</span><button type="button" class="btn-sec btn-sm" onclick="copyText('epDoT', this)">Copy</button></div></div>
-          <div class="ep-row"><span style="color:var(--muted)">DNS-over-HTTPS (DoH)</span><div class="ep-val"><span id="epDoH">--</span><button type="button" class="btn-sec btn-sm" onclick="copyText('epDoH', this)">Copy</button></div></div>
-          <div class="ep-row"><span style="color:var(--muted)">DNS Server (UDP/TCP)</span><div class="ep-val"><span id="epDNS">--</span><button type="button" class="btn-sec btn-sm" onclick="copyText('epDNS', this)">Copy</button></div></div>
-          <div class="ep-row"><span style="color:var(--muted)">Your Current IP</span><div class="ep-val"><span id="epClientIP">--</span><button type="button" class="btn-sec btn-sm" onclick="copyText('epClientIP', this)">Copy</button></div></div>
+          <div class="ep-row">
+            <span class="ep-label">DNS-over-TLS (Android Private DNS)</span>
+            <div class="ep-val"><span class="ep-text" id="epDoT">Not configured</span><button type="button" class="btn-sec btn-sm" onclick="copyText('epDoT', this)">Copy</button></div>
+          </div>
+          <div class="ep-row">
+            <span class="ep-label">DNS-over-HTTPS (DoH)</span>
+            <div class="ep-val"><span class="ep-text" id="epDoH">--</span><button type="button" class="btn-sec btn-sm" onclick="copyText('epDoH', this)">Copy</button></div>
+          </div>
+          <div class="ep-row">
+            <span class="ep-label">DNS Server (UDP/TCP)</span>
+            <div class="ep-val"><span class="ep-text" id="epDNS">--</span><button type="button" class="btn-sec btn-sm" onclick="copyText('epDNS', this)">Copy</button></div>
+          </div>
+          <div class="ep-row">
+            <span class="ep-label">Your Current IP</span>
+            <div class="ep-val"><span class="ep-text" id="epClientIP">--</span><button type="button" class="btn-sec btn-sm" onclick="copyText('epClientIP', this)">Copy</button></div>
+          </div>
         </div>
 
         <div class="card">
@@ -272,14 +340,14 @@
               <option value="files">Certificate Files (Certbot / acme.sh)</option>
             </select>
             <label>Private DNS Hostname</label>
-            <input id="fTlsDomain" placeholder="new-test-dns.duckdns.org">
+            <input id="fTlsDomain" placeholder="dns.yourdomain.com">
             <div class="grid2" style="margin:0;gap:10px">
               <div><label>Cert File (files mode)</label><input id="fCertFile" placeholder="/etc/letsencrypt/live/.../fullchain.pem"></div>
               <div><label>Key File (files mode)</label><input id="fKeyFile" placeholder="/etc/letsencrypt/live/.../privkey.pem"></div>
             </div>
             <div class="btn-row">
               <button class="btn" onclick="saveConfig()">Save TLS Settings</button>
-              <span style="font-size:.78rem;color:var(--muted)">Restart FluxDNS after changing TLS mode.</span>
+              <span style="font-size:.77rem;color:var(--muted)">Restart FluxDNS after changing TLS mode.</span>
             </div>
           </div>
         </div>
@@ -335,8 +403,8 @@
       <div class="card">
         <div class="card-head">
           <div><div class="card-title">Blocklists</div><div class="card-desc">Block ads &amp; trackers using popular community blocklists — automatically refreshed.</div></div>
-          <div style="display:flex;gap:8px;align-items:center">
-            <span style="font-size:.8rem;color:var(--muted)" id="privRefreshInfo"></span>
+          <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+            <span style="font-size:.79rem;color:var(--muted)" id="privRefreshInfo"></span>
             <button class="btn-sec btn-sm" onclick="refreshLists()">Refresh Now</button>
           </div>
         </div>
@@ -404,7 +472,7 @@
       </div>
 
       <div class="card">
-        <div class="list-row" style="padding:18px">
+        <div class="list-row" style="padding:16px 18px">
           <div><div class="row-main" style="font-size:1rem">SafeSearch</div><div class="row-meta">Filter explicit results on Google, Bing, DuckDuckGo, and YouTube Restricted Mode.</div></div>
           <label class="switch"><input type="checkbox" id="fSafeSearch" onchange="saveConfig()"><span class="slider"></span></label>
         </div>
@@ -416,8 +484,8 @@
       <div class="card">
         <div class="card-head"><div><div class="card-title">Denylist</div><div class="card-desc">Manually block specific domains and all their subdomains (e.g. ads.example.com).</div></div></div>
         <div class="card-body" style="border-bottom:1px solid var(--border)">
-          <div style="display:flex;gap:10px">
-            <input id="denyInput" placeholder="Add a domain to block (e.g. tracker.example.com)" onkeydown="if(event.key==='Enter')addManualDomain('deny')">
+          <div style="display:flex;gap:8px">
+            <input id="denyInput" placeholder="Add a domain to block" onkeydown="if(event.key==='Enter')addManualDomain('deny')">
             <button class="btn" onclick="addManualDomain('deny')">Add</button>
           </div>
         </div>
@@ -430,8 +498,8 @@
       <div class="card">
         <div class="card-head"><div><div class="card-title">Allowlist</div><div class="card-desc">Domains here will never be blocked, overriding all Blocklists, CNAME checks, and Parental Controls.</div></div></div>
         <div class="card-body" style="border-bottom:1px solid var(--border)">
-          <div style="display:flex;gap:10px">
-            <input id="allowInput" placeholder="Add a domain to allow (e.g. google.com)" onkeydown="if(event.key==='Enter')addManualDomain('allow')">
+          <div style="display:flex;gap:8px">
+            <input id="allowInput" placeholder="Add a domain to allow" onkeydown="if(event.key==='Enter')addManualDomain('allow')">
             <button class="btn" onclick="addManualDomain('allow')">Add</button>
           </div>
         </div>
@@ -441,6 +509,21 @@
 
     <!-- ==================== 7. ANALYTICS TAB ==================== -->
     <div id="tab-analytics" class="panel active">
+      <div class="analytics-bar">
+        <select id="aDeviceFilter" class="analytics-select" onchange="onAnalyticsFilterChange()">
+          <option value="">All devices</option>
+        </select>
+        <select id="aRangeFilter" class="analytics-select" onchange="onAnalyticsFilterChange()">
+          <option value="30m">Last 30 minutes</option>
+          <option value="6h">Last 6 hours</option>
+          <option value="24h" selected>Last 24 hours</option>
+          <option value="7d">Last 7 days</option>
+          <option value="30d">Last 30 days</option>
+          <option value="90d">Last 3 months</option>
+          <option value="all">All time</option>
+        </select>
+      </div>
+
       <div class="grid3">
         <div class="kpi-card"><div class="kpi-num" id="aTotal">0</div><div class="kpi-sub">queries</div></div>
         <div class="kpi-card"><div class="kpi-num" style="color:var(--red)" id="aBlocked">0</div><div class="kpi-sub">blocked queries</div></div>
@@ -449,9 +532,9 @@
 
       <div class="card">
         <div class="card-head">
-          <div><div class="card-title">Queries</div><div class="card-desc">Evolution of queries over the last 30 minutes (Blue: Total, Red: Blocked).</div></div>
+          <div><div class="card-title">Queries</div><div class="card-desc" id="timelineDesc">Evolution of queries over time (Blue: Total, Red: Blocked • Local device time).</div></div>
         </div>
-        <div class="card-body" style="padding:12px 18px 8px">
+        <div class="card-body" style="padding:12px 16px 8px">
           <div class="chart-wrap" id="timelineChart"></div>
         </div>
       </div>
@@ -473,7 +556,7 @@
           <div id="aReasonsList"></div>
         </div>
         <div class="card">
-          <div class="card-head"><div><div class="card-title">Devices</div><div class="card-desc">Devices identified via DoT hostname (e.g. phone.domain.com).</div></div></div>
+          <div class="card-head"><div><div class="card-title">Devices</div><div class="card-desc">Devices identified via DoT hostname.</div></div></div>
           <div id="aDevicesList"></div>
         </div>
       </div>
@@ -523,7 +606,7 @@
       </div>
 
       <div class="card">
-        <div class="card-head"><div><div class="card-title">Traffic Destination</div><div class="card-desc">Estimated destination countries based on resolved DNS answers (hover over any country).</div></div></div>
+        <div class="card-head"><div><div class="card-title">Traffic Destination</div><div class="card-desc">Estimated destination countries based on resolved DNS answers (hover or tap any country).</div></div></div>
         <div class="card-body">
           <div id="mapBox"><div style="color:var(--muted)">Loading world map...</div></div>
           <div class="country-chips" id="destChips"></div>
@@ -534,18 +617,28 @@
     <!-- ==================== 8. LOGS TAB ==================== -->
     <div id="tab-logs" class="panel">
       <div class="log-controls">
-        <input id="logSearch" placeholder="Search domains, IPs, or reasons..." oninput="renderLogs()">
-        <button class="filter-pill active" data-lf="ALL" onclick="setLogFilter('ALL',this)">All</button>
-        <button class="filter-pill" data-lf="BLOCKED" onclick="setLogFilter('BLOCKED',this)">Blocked</button>
-        <button class="filter-pill" data-lf="CACHED" onclick="setLogFilter('CACHED',this)">Cached</button>
-        <button class="filter-pill" data-lf="RESOLVED" onclick="setLogFilter('RESOLVED',this)">Resolved</button>
-        <button class="btn-sec btn-sm" id="pauseLogBtn" onclick="toggleLogPause()">Pause Live</button>
+        <input class="log-search" id="logSearch" placeholder="Search domains, IPs, or reasons..." oninput="debouncedLogReload()">
+        <div class="filter-pills">
+          <button class="filter-pill active" data-lf="ALL" onclick="setLogFilter('ALL',this)">All</button>
+          <button class="filter-pill" data-lf="BLOCKED" onclick="setLogFilter('BLOCKED',this)">Blocked</button>
+          <button class="filter-pill" data-lf="CACHED" onclick="setLogFilter('CACHED',this)">Cached</button>
+          <button class="filter-pill" data-lf="RESOLVED" onclick="setLogFilter('RESOLVED',this)">Resolved</button>
+          <button class="btn-sec btn-sm" id="pauseLogBtn" onclick="toggleLogPause()">Pause Live</button>
+        </div>
       </div>
-      <div class="card" style="overflow-x:auto">
-        <table>
-          <thead><tr><th>Time</th><th>Domain</th><th>Type</th><th>Status</th><th>Client / Proto</th><th>Latency</th><th>Action</th></tr></thead>
-          <tbody id="logBody"></tbody>
-        </table>
+
+      <div class="card">
+        <div class="logs-desktop">
+          <table>
+            <thead><tr><th>Date &amp; Time</th><th>Domain</th><th>Type</th><th>Status</th><th>Client / Proto</th><th>Latency</th><th>Action</th></tr></thead>
+            <tbody id="logBodyDesktop"></tbody>
+          </table>
+        </div>
+        <div class="logs-mobile" id="logBodyMobile"></div>
+        <div class="load-more-bar" id="logSentinel">
+          <span id="logFooterText">Scroll down to load more logs</span>
+          <button type="button" class="btn-sec btn-sm" id="loadMoreBtn" style="display:none;margin-left:8px" onclick="loadMoreLogs()">Load More</button>
+        </div>
       </div>
     </div>
 
@@ -617,15 +710,15 @@
       </div>
 
       <div class="card">
-        <div class="card-head"><div><div class="card-title">Dashboard Login &amp; Data Management</div><div class="card-desc">Protect this Web UI with a Login Page. Leave password empty to disable login.</div></div></div>
+        <div class="card-head"><div><div class="card-title">Dashboard Login &amp; Disk Storage</div><div class="card-desc" id="diskLogLine">Logs are persisted to VPS storage (./data/logs/queries.ndjson) with automatic 90-day / 40MB pruning.</div></div></div>
         <div class="card-body">
           <div class="grid2" style="margin-bottom:0">
             <div><label style="margin-top:0">Admin Username</label><input id="fAuthUser" placeholder="admin"></div>
-            <div><label style="margin-top:0">Admin Password</label><input type="password" id="fAuthPass" placeholder="Set strong password"></div>
+            <div><label style="margin-top:0">Admin Password (empty = disable login)</label><input type="password" id="fAuthPass" placeholder="Set strong password"></div>
           </div>
           <div class="btn-row">
             <button class="btn" onclick="saveConfig()">Save Login Settings</button>
-            <button class="btn-danger" onclick="resetAnalytics()">Clear Analytics &amp; Logs</button>
+            <button class="btn-danger" onclick="resetAnalytics()">Clear Saved Logs &amp; Analytics</button>
           </div>
         </div>
       </div>
@@ -731,12 +824,21 @@ const ISO3_TO_ISO2 = {
 };
 
 let cfg = null;
-let lastLogs = [];
-let logFilter = 'ALL';
-let logPaused = false;
 let destLookup = {};
 let pollTimer = null;
 let mapLoaded = false;
+
+// Paginated Disk Logs State
+let logItems = [];
+let logFilter = 'ALL';
+let logPaused = false;
+let logOffset = 0;
+const LOG_PAGE_SIZE = 50;
+let logHasMore = true;
+let logLoading = false;
+let newestLogTS = 0;
+let logSearchTimer = null;
+let logObserver = null;
 
 function apiFetch(url, opts = {}) {
   opts.headers = Object.assign({ 'X-FluxDNS-UI': '1' }, opts.headers || {});
@@ -746,6 +848,27 @@ function apiFetch(url, opts = {}) {
 
 function esc(s) {
   return String(s ?? '').replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
+}
+
+/* Browser / Device Local Timezone Formatters */
+const fmtDate = new Intl.DateTimeFormat(undefined, { year:'numeric', month:'short', day:'2-digit' });
+const fmtTime = new Intl.DateTimeFormat(undefined, { hour:'2-digit', minute:'2-digit', second:'2-digit', hour12:true });
+const fmtShortTime = new Intl.DateTimeFormat(undefined, { hour:'2-digit', minute:'2-digit', hour12:true });
+const fmtShortDate = new Intl.DateTimeFormat(undefined, { month:'short', day:'2-digit' });
+
+function formatLogDate(tsMs) {
+  if (!tsMs) return '';
+  return fmtDate.format(new Date(tsMs));
+}
+function formatLogTime(tsMs) {
+  if (!tsMs) return '';
+  return fmtTime.format(new Date(tsMs));
+}
+function formatTimelineTick(tsMs, rangeKey) {
+  if (!tsMs) return '';
+  const d = new Date(tsMs);
+  if (rangeKey === '30m' || rangeKey === '6h' || rangeKey === '24h') return fmtShortTime.format(d);
+  return fmtShortDate.format(d);
 }
 
 function flagHTML(code) {
@@ -798,22 +921,23 @@ function openModal(id) { document.getElementById(id).classList.add('open'); }
 function closeModal(id) { document.getElementById(id).classList.remove('open'); }
 
 function switchTab(name) {
-  document.querySelectorAll('.nav-tab').forEach(b => b.classList.toggle('active', b.dataset.tab === name));
+  document.querySelectorAll('.nav-tab').forEach(b => {
+    const active = b.dataset.tab === name;
+    b.classList.toggle('active', active);
+    if (active) b.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
+  });
   document.querySelectorAll('.panel').forEach(p => p.classList.toggle('active', p.id === 'tab-' + name));
   if (name === 'analytics') refreshAnalytics();
+  if (name === 'logs' && logItems.length === 0) resetAndLoadLogs();
 }
 
-/* Works on BOTH HTTP (51.170.87.183:8080) and HTTPS */
 async function copyText(id, btnEl) {
   const text = (document.getElementById(id)?.textContent || '').trim();
   if (!text || text === '--') return;
 
   let ok = false;
   if (navigator.clipboard && window.isSecureContext) {
-    try {
-      await navigator.clipboard.writeText(text);
-      ok = true;
-    } catch {}
+    try { await navigator.clipboard.writeText(text); ok = true; } catch {}
   }
   if (!ok) {
     try {
@@ -822,7 +946,6 @@ async function copyText(id, btnEl) {
       ta.setAttribute('readonly', '');
       ta.style.position = 'fixed';
       ta.style.top = '-9999px';
-      ta.style.left = '-9999px';
       document.body.appendChild(ta);
       ta.focus();
       ta.select();
@@ -894,22 +1017,23 @@ async function doLogin(e) {
 
 async function doLogout() {
   clearInterval(pollTimer);
-  try {
-    await apiFetch('/api/auth/logout', { method: 'POST' });
-  } catch {}
+  try { await apiFetch('/api/auth/logout', { method: 'POST' }); } catch {}
   showLoginScreen((cfg && cfg.auth && cfg.auth.username) || 'admin');
   toast('Logged out successfully');
 }
 
 /* ==================== APP BOOT & CONFIG ==================== */
 async function bootApp() {
+  setupInfiniteScroll();
   await Promise.all([loadConfig(), loadSetupInfo()]);
   if (!mapLoaded) initWorldMap();
   await Promise.all([refreshAnalytics(), refreshLive()]);
+
   clearInterval(pollTimer);
   pollTimer = setInterval(() => {
     refreshLive();
     if (document.getElementById('tab-analytics').classList.contains('active')) refreshAnalytics();
+    if (document.getElementById('tab-logs').classList.contains('active') && !logPaused) pollNewLogs();
   }, 3000);
 }
 
@@ -1070,6 +1194,7 @@ async function saveConfig(silent) {
     if (!silent) toast('Saved & applied live!');
     updatePresetHighlight();
     renderPrivacyAndParental();
+    loadSetupInfo();
     if (oldPass !== cfg.auth.password) setTimeout(checkAuth, 500);
     setTimeout(refreshLive, 700);
   } else {
@@ -1095,7 +1220,7 @@ function renderPrivacyAndParental() {
       const meta = (cat ? `<a href="${esc(url)}" target="_blank">${esc(cat.site)}</a> &bull; ` : '') +
                    (cnt !== undefined ? `${cnt.toLocaleString()} entries` : 'Loading...');
       return `<div class="list-row">
-        <div><div class="row-main">${esc(name)}</div><div class="row-meta">${esc(desc)}</div><div class="row-meta" style="margin-top:4px">${meta}</div></div>
+        <div style="min-width:0"><div class="row-main">${esc(name)}</div><div class="row-meta">${esc(desc)}</div><div class="row-meta" style="margin-top:4px">${meta}</div></div>
         <button class="icon-btn" title="Remove" onclick="removeBlocklist(${idx})">&times;</button>
       </div>`;
     }).join('');
@@ -1104,7 +1229,7 @@ function renderPrivacyAndParental() {
   document.getElementById('catalogBlocklists').innerHTML = BLOCKLIST_CATALOG.map(c => {
     const added = cfg.blocking.denylists.includes(c.url);
     return `<div class="list-row">
-      <div><div class="row-main">${esc(c.name)}</div><div class="row-meta">${esc(c.desc)}</div></div>
+      <div style="min-width:0"><div class="row-main">${esc(c.name)}</div><div class="row-meta">${esc(c.desc)}</div></div>
       <button class="${added ? 'btn-sec btn-sm' : 'btn btn-sm'}" onclick="toggleBlocklist('${esc(c.url)}')">${added ? 'ADDED' : 'ADD'}</button>
     </div>`;
   }).join('');
@@ -1137,7 +1262,7 @@ function renderPrivacyAndParental() {
     catsEl.innerHTML = cfg.parental.categories.map(id => {
       const c = CAT_CATALOG.find(x => x.id === id) || { name:id, desc:'' };
       return `<div class="list-row">
-        <div><div class="row-main">${esc(c.name)}</div><div class="row-meta">${esc(c.desc)}</div></div>
+        <div style="min-width:0"><div class="row-main">${esc(c.name)}</div><div class="row-meta">${esc(c.desc)}</div></div>
         <button class="icon-btn" onclick="toggleCat('${esc(id)}')">&times;</button>
       </div>`;
     }).join('');
@@ -1146,7 +1271,7 @@ function renderPrivacyAndParental() {
   document.getElementById('catalogCats').innerHTML = CAT_CATALOG.map(c => {
     const added = cfg.parental.categories.includes(c.id);
     return `<div class="list-row">
-      <div><div class="row-main">${esc(c.name)}</div><div class="row-meta">${esc(c.desc)}</div></div>
+      <div style="min-width:0"><div class="row-main">${esc(c.name)}</div><div class="row-meta">${esc(c.desc)}</div></div>
       <button class="${added ? 'btn-sec btn-sm' : 'btn btn-sm'}" onclick="toggleCat('${c.id}')">${added ? 'ADDED' : 'ADD'}</button>
     </div>`;
   }).join('');
@@ -1190,18 +1315,12 @@ function toggleThreatList(url, on) {
   if (!on) cfg.blocking.threat_lists = arr.filter(x => x !== url);
   saveConfig();
 }
-
 function toggleBlocklist(url) {
   if (cfg.blocking.denylists.includes(url)) cfg.blocking.denylists = cfg.blocking.denylists.filter(u => u !== url);
   else cfg.blocking.denylists.push(url);
   saveConfig();
 }
-
-function removeBlocklist(idx) {
-  cfg.blocking.denylists.splice(idx, 1);
-  saveConfig();
-}
-
+function removeBlocklist(idx) { cfg.blocking.denylists.splice(idx, 1); saveConfig(); }
 function addCustomBlocklist() {
   const url = document.getElementById('customListURL').value.trim();
   if (!url.startsWith('http')) { toast('Enter a valid http(s) URL'); return; }
@@ -1210,19 +1329,16 @@ function addCustomBlocklist() {
   closeModal('modalBlocklist');
   saveConfig();
 }
-
 function toggleApp(id) {
   if (cfg.parental.apps.includes(id)) cfg.parental.apps = cfg.parental.apps.filter(x => x !== id);
   else cfg.parental.apps.push(id);
   saveConfig();
 }
-
 function toggleCat(id) {
   if (cfg.parental.categories.includes(id)) cfg.parental.categories = cfg.parental.categories.filter(x => x !== id);
   else cfg.parental.categories.push(id);
   saveConfig();
 }
-
 function addManualDomain(kind, directDomain) {
   const inp = document.getElementById(kind === 'deny' ? 'denyInput' : 'allowInput');
   const val = (directDomain || inp.value).trim().replace(/^https?:\/\//,'').split('/')[0].toLowerCase();
@@ -1232,33 +1348,30 @@ function addManualDomain(kind, directDomain) {
   if (!directDomain) inp.value = '';
   saveConfig();
 }
-
 function removeManualDomain(kind, idx) {
   const list = kind === 'deny' ? cfg.blocking.manual_deny : cfg.blocking.allowlists;
   list.splice(idx, 1);
   saveConfig();
 }
-
 async function refreshLists() {
   await apiFetch('/api/blocking/refresh', { method: 'POST' });
   toast('Refreshing blocklists in background...');
 }
-
 async function flushCache() {
   await apiFetch('/api/cache/flush', { method: 'POST' });
   toast('DNS Cache flushed!');
   refreshLive();
 }
-
 async function resetAnalytics() {
-  if (!confirm('Clear all analytics counters and recent query logs?')) return;
+  if (!confirm('Clear all saved disk logs and analytics?')) return;
   await apiFetch('/api/analytics/reset', { method: 'POST' });
-  toast('Analytics & logs cleared');
+  toast('Saved logs & analytics cleared');
   refreshAnalytics();
+  resetAndLoadLogs();
   refreshLive();
 }
 
-/* ==================== LIVE STATS & LOGS ==================== */
+/* ==================== LIVE SYSTEM STATUS ==================== */
 async function refreshLive() {
   try {
     const [sRes, bRes, cRes] = await Promise.all([
@@ -1274,23 +1387,33 @@ async function refreshLive() {
       (b.refreshing ? 'Refreshing... ' : '') + `${(b.denylist_exact + b.denylist_wildcard).toLocaleString()} rules • Updated ${b.last_refresh}`;
     document.getElementById('cacheStatusLine').textContent =
       `Entries: ${c.entries.toLocaleString()} / ${c.max_items.toLocaleString()} • Serve-Stale Hits: ${(c.stale_hits||0).toLocaleString()} • Prefetched: ${(c.prefetched||0).toLocaleString()}`;
+    const sizeText = s.log_size_kb >= 1024 ? `${(s.log_size_kb/1024).toFixed(2)} MB` : `${(s.log_size_kb||0).toFixed(1)} KB`;
+    document.getElementById('diskLogLine').textContent =
+      `Disk Logs: ${sizeText} saved in ./data/logs/queries.ndjson (auto-pruned at 90 days / 40 MB).`;
 
     latestBlockStats = {};
     (b.lists || []).forEach(l => latestBlockStats[l.url] = l.count);
     if (document.getElementById('tab-privacy').classList.contains('active')) renderPrivacyAndParental();
-
-    if (!logPaused) {
-      lastLogs = s.recent || [];
-      renderLogs();
-    }
   } catch {}
+}
+
+/* ==================== INFINITE SCROLL PAGINATED DISK LOGS ==================== */
+function setupInfiniteScroll() {
+  if (logObserver) return;
+  const sentinel = document.getElementById('logSentinel');
+  logObserver = new IntersectionObserver(entries => {
+    if (entries[0].isIntersecting && document.getElementById('tab-logs').classList.contains('active')) {
+      loadMoreLogs();
+    }
+  }, { rootMargin: '180px' });
+  logObserver.observe(sentinel);
 }
 
 function setLogFilter(f, btn) {
   logFilter = f;
   document.querySelectorAll('.filter-pill').forEach(b => b.classList.remove('active'));
   btn.classList.add('active');
-  renderLogs();
+  resetAndLoadLogs();
 }
 
 function toggleLogPause() {
@@ -1298,50 +1421,183 @@ function toggleLogPause() {
   document.getElementById('pauseLogBtn').textContent = logPaused ? 'Resume Live' : 'Pause Live';
 }
 
-function renderLogs() {
-  const q = (document.getElementById('logSearch').value || '').trim().toLowerCase();
-  const rows = lastLogs.filter(e => {
-    if (logFilter === 'BLOCKED' && e.status !== 'BLOCKED' && e.status !== 'REBIND') return false;
-    if (logFilter === 'CACHED' && e.status !== 'CACHED' && e.status !== 'STALE') return false;
-    if (logFilter === 'RESOLVED' && e.status !== 'RESOLVED') return false;
-    if (q && !(e.domain.toLowerCase().includes(q) || (e.reason||'').toLowerCase().includes(q) || (e.client_ip||'').includes(q))) return false;
-    return true;
-  }).slice(0, 100);
-
-  document.getElementById('logBody').innerHTML = rows.length ? rows.map(e => {
-    const isBlk = e.status === 'BLOCKED' || e.status === 'REBIND';
-    const actBtn = isBlk
-      ? `<button class="btn-sec btn-sm" onclick="addManualDomain('allow','${esc(e.domain)}')">Allow</button>`
-      : `<button class="btn-danger btn-sm" onclick="addManualDomain('deny','${esc(e.domain)}')">Deny</button>`;
-    return `<tr>
-      <td style="color:var(--muted);white-space:nowrap">${esc(e.timestamp)}</td>
-      <td><div class="row-left">${renderFavicon(e.domain)}<div><div class="row-main">${esc(e.domain)}</div><div class="row-meta">${esc(e.reason || '')}${e.answer_ip ? ' &rarr; ' + esc(e.answer_ip) : ''}</div></div></div></td>
-      <td><span class="proto-badge">${esc(e.qtype)}</span></td>
-      <td><span class="tag ${esc(e.status)}">${esc(e.status)}</span></td>
-      <td><div>${esc(e.client_id || e.client_ip)}</div><div class="row-meta">${esc(e.protocol)}</div></td>
-      <td style="white-space:nowrap;font-variant-numeric:tabular-nums">${e.latency_ms.toFixed(1)} ms</td>
-      <td>${actBtn}</td>
-    </tr>`;
-  }).join('') : '<tr><td colspan="7" style="color:var(--muted);text-align:center;padding:24px">No matching queries yet.</td></tr>';
+function debouncedLogReload() {
+  clearTimeout(logSearchTimer);
+  logSearchTimer = setTimeout(resetAndLoadLogs, 280);
 }
 
-/* ==================== ANALYTICS & ZERO-DEPENDENCY WORLD MAP ==================== */
+function buildLogURL(offset, afterTS) {
+  const q = (document.getElementById('logSearch').value || '').trim();
+  const params = new URLSearchParams({
+    offset: String(offset),
+    limit: String(LOG_PAGE_SIZE),
+    filter: logFilter
+  });
+  if (q) params.set('q', q);
+  if (afterTS > 0) params.set('after', String(afterTS));
+  return '/api/logs?' + params.toString();
+}
+
+async function resetAndLoadLogs() {
+  logItems = [];
+  logOffset = 0;
+  logHasMore = true;
+  newestLogTS = 0;
+  document.getElementById('logBodyDesktop').innerHTML = '';
+  document.getElementById('logBodyMobile').innerHTML = '';
+  await loadMoreLogs();
+}
+
+async function loadMoreLogs() {
+  if (logLoading || !logHasMore) return;
+  logLoading = true;
+  updateLogFooter('Loading logs...');
+
+  try {
+    const res = await apiFetch(buildLogURL(logOffset, 0));
+    if (res.status === 401) { checkAuth(); return; }
+    const page = await res.json();
+    const items = page.items || [];
+
+    if (items.length > 0 && logOffset === 0) {
+      newestLogTS = items[0].ts || 0;
+    }
+
+    logItems.push(...items);
+    logOffset += items.length;
+    logHasMore = !!page.has_more;
+
+    if (logItems.length === 0) {
+      document.getElementById('logBodyDesktop').innerHTML = '<tr><td colspan="7" style="color:var(--muted);text-align:center;padding:24px">No matching logs found.</td></tr>';
+      document.getElementById('logBodyMobile').innerHTML = '<div style="color:var(--muted);text-align:center;padding:24px">No matching logs found.</div>';
+      updateLogFooter('');
+    } else {
+      appendLogRows(items);
+      updateLogFooter(logHasMore ? `Loaded ${logItems.length.toLocaleString()} logs — scroll for more` : `Showing all ${logItems.length.toLocaleString()} matching logs`);
+    }
+  } catch {
+    updateLogFooter('Failed to load logs');
+  } finally {
+    logLoading = false;
+  }
+}
+
+async function pollNewLogs() {
+  if (logLoading) return;
+  if (newestLogTS === 0) {
+    if (logItems.length === 0) await resetAndLoadLogs();
+    return;
+  }
+  try {
+    const res = await apiFetch(buildLogURL(0, newestLogTS));
+    if (!res.ok) return;
+    const page = await res.json();
+    const fresh = page.items || [];
+    if (!fresh.length) return;
+
+    newestLogTS = fresh[0].ts || newestLogTS;
+    logItems = [...fresh, ...logItems];
+    logOffset += fresh.length;
+    prependLogRows(fresh);
+  } catch {}
+}
+
+function updateLogFooter(msg) {
+  document.getElementById('logFooterText').textContent = msg;
+  document.getElementById('loadMoreBtn').style.display = (logHasMore && !logLoading && logItems.length > 0) ? 'inline-block' : 'none';
+}
+
+function desktopLogRowHTML(e) {
+  const isBlk = e.status === 'BLOCKED' || e.status === 'REBIND';
+  const actBtn = isBlk
+    ? `<button class="btn-sec btn-sm" onclick="addManualDomain('allow','${esc(e.domain)}')">Allow</button>`
+    : `<button class="btn-danger btn-sm" onclick="addManualDomain('deny','${esc(e.domain)}')">Deny</button>`;
+  return `<tr>
+    <td style="white-space:nowrap"><span class="ts-time">${esc(formatLogTime(e.ts))}</span><span class="ts-date">${esc(formatLogDate(e.ts))}</span></td>
+    <td><div class="row-left">${renderFavicon(e.domain)}<div style="min-width:0"><div class="row-main">${esc(e.domain)}</div><div class="row-meta">${esc(e.reason || '')}${e.answer_ip ? ' &rarr; ' + esc(e.answer_ip) : ''}</div></div></div></td>
+    <td><span class="proto-badge">${esc(e.qtype)}</span></td>
+    <td><span class="tag ${esc(e.status)}">${esc(e.status)}</span></td>
+    <td><div>${esc(e.client_id || e.client_ip)}</div><div class="row-meta">${esc(e.protocol)}</div></td>
+    <td style="white-space:nowrap;font-variant-numeric:tabular-nums">${(e.latency_ms||0).toFixed(1)} ms</td>
+    <td>${actBtn}</td>
+  </tr>`;
+}
+
+function mobileLogCardHTML(e) {
+  const isBlk = e.status === 'BLOCKED' || e.status === 'REBIND';
+  const actBtn = isBlk
+    ? `<button class="btn-sec btn-sm" onclick="addManualDomain('allow','${esc(e.domain)}')">Allow</button>`
+    : `<button class="btn-danger btn-sm" onclick="addManualDomain('deny','${esc(e.domain)}')">Deny</button>`;
+  const subInfo = [e.reason || '', e.answer_ip ? '&rarr; ' + esc(e.answer_ip) : ''].filter(Boolean).join(' ');
+  return `<div class="m-log-card ${isBlk ? 'is-blk' : ''}">
+    <div class="m-log-top">
+      <div class="m-log-dom">
+        ${renderFavicon(e.domain)}
+        <div style="min-width:0">
+          <div class="m-log-dom-txt">${esc(e.domain)}</div>
+          ${subInfo ? `<div class="m-log-reason">${subInfo}</div>` : ''}
+        </div>
+      </div>
+      ${actBtn}
+    </div>
+    <div class="m-log-foot">
+      <div class="m-log-meta">
+        <span class="tag ${esc(e.status)}">${esc(e.status)}</span>
+        <span class="proto-badge">${esc(e.qtype)}</span>
+        <span>${esc(e.client_id || e.client_ip)} (${esc(e.protocol)})</span>
+        <span>&bull; ${(e.latency_ms||0).toFixed(1)} ms</span>
+      </div>
+      <div style="white-space:nowrap;color:var(--dim)">${esc(formatLogDate(e.ts))} &bull; ${esc(formatLogTime(e.ts))}</div>
+    </div>
+  </div>`;
+}
+
+function appendLogRows(items) {
+  if (!items.length) return;
+  document.getElementById('logBodyDesktop').insertAdjacentHTML('beforeend', items.map(desktopLogRowHTML).join(''));
+  document.getElementById('logBodyMobile').insertAdjacentHTML('beforeend', items.map(mobileLogCardHTML).join(''));
+}
+
+function prependLogRows(items) {
+  if (!items.length) return;
+  document.getElementById('logBodyDesktop').insertAdjacentHTML('afterbegin', items.map(desktopLogRowHTML).join(''));
+  document.getElementById('logBodyMobile').insertAdjacentHTML('afterbegin', items.map(mobileLogCardHTML).join(''));
+}
+
+/* ==================== ANALYTICS & TIME-RANGE FILTER ==================== */
+function onAnalyticsFilterChange() {
+  refreshAnalytics();
+}
+
 async function refreshAnalytics() {
   try {
-    const res = await apiFetch('/api/analytics');
+    const rangeKey = document.getElementById('aRangeFilter').value || '24h';
+    const device = document.getElementById('aDeviceFilter').value || '';
+    const params = new URLSearchParams({ range: rangeKey });
+    if (device) params.set('device', device);
+
+    const res = await apiFetch('/api/analytics?' + params.toString());
     if (res.status === 401) { checkAuth(); return; }
     const a = await res.json();
+
+    // Update Available Devices dropdown without losing current selection
+    const devSel = document.getElementById('aDeviceFilter');
+    const curDev = devSel.value;
+    const opts = ['<option value="">All devices</option>'].concat(
+      (a.available_devices || []).map(d => `<option value="${esc(d)}" ${d === curDev ? 'selected' : ''}>${esc(d)}</option>`)
+    );
+    devSel.innerHTML = opts.join('');
 
     const pct = a.total_queries ? ((a.blocked_queries / a.total_queries) * 100).toFixed(1) : '0.0';
     document.getElementById('aTotal').textContent = a.total_queries.toLocaleString();
     document.getElementById('aBlocked').textContent = a.blocked_queries.toLocaleString();
     document.getElementById('aPct').textContent = pct + '%';
 
-    renderTimelineSVG(a.timeline || []);
+    renderTimelineSVG(a.timeline || [], a.range || rangeKey);
     renderDomainList('aResolvedList', a.resolved_domains || [], false);
     renderDomainList('aBlockedList', a.blocked_domains || [], true);
-    renderSimpleList('aReasonsList', a.block_reasons || [], 'No blocked queries yet.');
-    renderSimpleList('aDevicesList', a.devices || [], 'No devices yet.');
+    renderSimpleList('aReasonsList', a.block_reasons || [], 'No blocked queries in this period.');
+    renderSimpleList('aDevicesList', a.devices || [], 'No devices in this period.');
     renderRootList('aRootsList', a.root_domains || []);
     renderIPsList(a.client_ips || []);
     renderGAFAM(a.gafam || {});
@@ -1367,7 +1623,7 @@ function renderDomainList(elId, items, isBlocked) {
       <div class="row-left">${renderFavicon(it.name)}<span class="row-main">${esc(it.name)}</span></div>
       <span class="row-val">${it.count.toLocaleString()}</span>
     </div>
-  `).join('') : '<div class="list-row"><span style="color:var(--muted)">No data yet.</span></div>';
+  `).join('') : '<div class="list-row"><span style="color:var(--muted)">No data in this period.</span></div>';
 }
 
 function renderRootList(elId, items) {
@@ -1376,7 +1632,7 @@ function renderRootList(elId, items) {
       <div class="row-left">${renderFavicon(it.name)}<span class="row-main"><span style="color:var(--dim)">*.</span>${esc(it.name)}</span></div>
       <span class="row-val">${it.count.toLocaleString()}</span>
     </div>
-  `).join('') : '<div class="list-row"><span style="color:var(--muted)">No data yet.</span></div>';
+  `).join('') : '<div class="list-row"><span style="color:var(--muted)">No data in this period.</span></div>';
 }
 
 function renderSimpleList(elId, items, emptyText) {
@@ -1391,13 +1647,13 @@ function renderIPsList(items) {
     if (it.isp) parts.push(`<span>${esc(it.isp)}</span>`);
     if (it.location) parts.push(`<span style="display:inline-flex;align-items:center;gap:5px">${flagHTML(it.country)} ${esc(it.location)}</span>`);
     return `<div class="list-row">
-      <div><div class="row-main">${esc(it.ip)}</div>${parts.length ? `<div class="row-meta">${parts.join('<span>&bull;</span>')}</div>` : ''}</div>
+      <div style="min-width:0"><div class="row-main">${esc(it.ip)}</div>${parts.length ? `<div class="row-meta">${parts.join('<span>&bull;</span>')}</div>` : ''}</div>
       <span class="row-val">${it.count.toLocaleString()}</span>
     </div>`;
-  }).join('') : '<div class="list-row"><span style="color:var(--muted)">No client IPs yet.</span></div>';
+  }).join('') : '<div class="list-row"><span style="color:var(--muted)">No client IPs in this period.</span></div>';
 }
 
-function renderTimelineSVG(points) {
+function renderTimelineSVG(points, rangeKey) {
   const W = 900, H = 165, pad = 8;
   const maxVal = Math.max(5, ...points.map(p => p.total));
   const stepX = points.length > 1 ? (W - pad*2) / (points.length - 1) : W;
@@ -1418,8 +1674,12 @@ function renderTimelineSVG(points) {
   const tot = mkPath(points.map(p => p.total));
   const blk = mkPath(points.map(p => p.blocked));
 
+  const tStart = formatTimelineTick(points[0]?.ts, rangeKey);
+  const tMid = formatTimelineTick(points[Math.floor(points.length/2)]?.ts, rangeKey);
+  const tEnd = formatTimelineTick(points[points.length-1]?.ts, rangeKey);
+
   document.getElementById('timelineChart').innerHTML = `
-    <svg viewBox="0 0 ${W} ${H}" style="width:100%;height:170px;display:block">
+    <svg viewBox="0 0 ${W} ${H}" style="width:100%;height:155px;display:block">
       <defs>
         <linearGradient id="gBlue" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#3b82f6" stop-opacity=".42"/><stop offset="100%" stop-color="#3b82f6" stop-opacity=".02"/></linearGradient>
         <linearGradient id="gRed" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#ef4444" stop-opacity=".55"/><stop offset="100%" stop-color="#ef4444" stop-opacity=".05"/></linearGradient>
@@ -1430,9 +1690,9 @@ function renderTimelineSVG(points) {
       <path d="${blk.line}" fill="none" stroke="#ef4444" stroke-width="2"/>
     </svg>
     <div style="display:flex;justify-content:space-between;font-size:.73rem;color:var(--dim);padding:0 4px">
-      <span>${esc(points[0]?.label || '')}</span>
-      <span>${esc(points[Math.floor(points.length/2)]?.label || '')}</span>
-      <span>${esc(points[points.length-1]?.label || '')}</span>
+      <span>${esc(tStart)}</span>
+      <span>${esc(tMid)}</span>
+      <span>${esc(tEnd)}</span>
     </div>`;
 }
 
@@ -1446,25 +1706,25 @@ function renderGAFAM(g) {
     { name:'Others', val:g.others||0, color:'#475569' }
   ];
   const total = segs.reduce((s,x)=>s+x.val, 0);
-  const r = 56, C = 2 * Math.PI * r;
+  const r = 54, C = 2 * Math.PI * r;
   let offset = 0;
 
   const circles = total ? segs.filter(s=>s.val>0).map(s => {
     const len = (s.val / total) * C;
-    const el = `<circle cx="72" cy="72" r="${r}" fill="none" stroke="${s.color}" stroke-width="20" stroke-dasharray="${len.toFixed(2)} ${(C-len).toFixed(2)}" stroke-dashoffset="${(-offset).toFixed(2)}" transform="rotate(-90 72 72)"/>`;
+    const el = `<circle cx="70" cy="70" r="${r}" fill="none" stroke="${s.color}" stroke-width="19" stroke-dasharray="${len.toFixed(2)} ${(C-len).toFixed(2)}" stroke-dashoffset="${(-offset).toFixed(2)}" transform="rotate(-90 70 70)"/>`;
     offset += len;
     return el;
-  }).join('') : `<circle cx="72" cy="72" r="${r}" fill="none" stroke="#334155" stroke-width="20"/>`;
+  }).join('') : `<circle cx="70" cy="70" r="${r}" fill="none" stroke="#334155" stroke-width="19"/>`;
 
   const legend = segs.filter(s => s.val > 0 || s.name === 'Others').map(s => {
     const pct = total ? ((s.val / total) * 100).toFixed(2) : '0.00';
     return `<div class="legend-item"><span class="legend-dot" style="background:${s.color}"></span><b>${s.name}</b> <span style="color:var(--muted)">${pct}% (${s.val.toLocaleString()})</span></div>`;
   }).join('');
 
-  document.getElementById('gafamBox').innerHTML = `<svg width="144" height="144" viewBox="0 0 144 144">${circles}</svg><div>${legend}</div>`;
+  document.getElementById('gafamBox').innerHTML = `<svg width="140" height="140" viewBox="0 0 140 140">${circles}</svg><div>${legend}</div>`;
 }
 
-/* Pure JS Natural Earth Projection — Zero external JS libraries required */
+/* Pure JS Natural Earth World Map */
 function projectNaturalEarth(lonDeg, latDeg) {
   const lam = lonDeg * Math.PI / 180;
   const phi = latDeg * Math.PI / 180;
@@ -1531,7 +1791,7 @@ async function initWorldMap() {
   const svg = document.getElementById('worldSvg');
   const tt = document.getElementById('mapTooltip');
 
-  svg.addEventListener('mousemove', ev => {
+  const showTT = (ev) => {
     const p = ev.target.closest('path');
     if (!p) { tt.style.display = 'none'; return; }
     const iso = p.dataset.iso;
@@ -1546,12 +1806,16 @@ async function initWorldMap() {
         ${doms ? '<div class="tt-head">TOP DOMAINS</div>' + doms : ''}`;
     }
     tt.style.display = 'block';
-    const x = Math.min(window.innerWidth - 230, ev.clientX + 14);
-    const y = Math.max(12, ev.clientY - 24);
-    tt.style.left = x + 'px';
-    tt.style.top = y + 'px';
-  });
+    const cx = ev.clientX || (ev.touches && ev.touches[0]?.clientX) || 20;
+    const cy = ev.clientY || (ev.touches && ev.touches[0]?.clientY) || 80;
+    tt.style.left = Math.max(10, Math.min(window.innerWidth - 220, cx + 12)) + 'px';
+    tt.style.top = Math.max(12, cy - 28) + 'px';
+  };
+
+  svg.addEventListener('mousemove', showTT);
+  svg.addEventListener('click', showTT);
   svg.addEventListener('mouseleave', () => tt.style.display = 'none');
+  document.addEventListener('click', ev => { if (!ev.target.closest('#worldSvg')) tt.style.display = 'none'; });
   paintMap();
 }
 
@@ -1570,7 +1834,7 @@ function updateWorldMapData(dests) {
     <span class="c-chip" onmouseenter="highlightCountry('${esc(d.code)}',true)" onmouseleave="highlightCountry('${esc(d.code)}',false)">
       ${flagHTML(d.code)} <b>${esc(d.name)}</b> <span style="color:var(--muted)">${d.count.toLocaleString()}</span>
     </span>
-  `).join('') : '<span style="color:var(--muted);font-size:.82rem">Traffic destinations appear automatically as queries resolve.</span>';
+  `).join('') : '<span style="color:var(--muted);font-size:.81rem">Traffic destinations appear automatically as queries resolve.</span>';
 }
 
 function paintMap() {
@@ -1581,10 +1845,7 @@ function paintMap() {
 
   svg.querySelectorAll('path').forEach(p => {
     const info = destLookup[p.dataset.iso];
-    if (!info) {
-      p.setAttribute('fill', '#1e242c');
-      return;
-    }
+    if (!info) { p.setAttribute('fill', '#1e242c'); return; }
     const ratio = info.count / maxC;
     if (ratio > 0.65) p.setAttribute('fill', '#2563eb');
     else if (ratio > 0.30) p.setAttribute('fill', '#1d4ed8');
