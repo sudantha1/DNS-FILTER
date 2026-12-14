@@ -22,16 +22,16 @@ const (
 )
 
 type Matcher struct {
-	exact    hashSet
-	wildcard hashSet
+	exact    hashSet // IPs (IPv4 / IPv6)
+	wildcard hashSet // Domains & subdomains (matches domain + *.domain)
 }
 
 func (m *Matcher) ExactCount() int    { return m.exact.len() }
 func (m *Matcher) WildcardCount() int { return m.wildcard.len() }
 func (m *Matcher) TotalCount() int    { return m.exact.len() + m.wildcard.len() }
 
-// Match checks exact hashSet first, then walks backwards over label boundaries for wildcard rules.
-// Returns (matchedRuleType, matched). Zero heap allocations on the hot path.
+// Match checks exact hashSet (IPs) first, then walks backwards over label boundaries
+// to match both the domain itself and any parent domain rule. Zero heap allocations.
 func (m *Matcher) Match(domain string) (string, bool) {
 	if m == nil || domain == "" {
 		return "", false
@@ -120,28 +120,13 @@ func (b *Builder) ParseLine(line string) {
 }
 
 func (b *Builder) addSingleEntry(raw string) {
-	// ABP style "||example.com^" -> wildcard (blocks example.com and all subdomains)
-	if strings.HasPrefix(raw, "||") {
-		dom := strings.TrimSuffix(strings.TrimPrefix(raw, "||"), "^")
-		dom = strings.Trim(dom, ".")
-		if isValidDomain(dom) {
-			b.wildcardKeys = append(b.wildcardKeys, hashReversed(dom))
-		}
-		return
-	}
-
-	// Wildcard style "*.example.com"
-	if strings.HasPrefix(raw, "*.") {
-		dom := strings.Trim(raw[2:], ".")
-		if !strings.Contains(dom, "*") && isValidDomain(dom) {
-			b.wildcardKeys = append(b.wildcardKeys, hashReversed(dom))
-		}
-		return
-	}
-
+	// Clean ABP style "||example.com^" and wildcard style "*.example.com"
+	raw = strings.TrimPrefix(raw, "||")
 	raw = strings.TrimSuffix(raw, "^")
+	raw = strings.TrimPrefix(raw, "*.")
 	raw = strings.Trim(raw, ".")
-	if raw == "" {
+
+	if raw == "" || strings.Contains(raw, "*") {
 		return
 	}
 
@@ -151,13 +136,16 @@ func (b *Builder) addSingleEntry(raw string) {
 		return
 	}
 
+	// IP addresses go into exact set
 	if mightBeIP(raw) && net.ParseIP(raw) != nil {
 		b.exactKeys = append(b.exactKeys, hashExact(raw))
 		return
 	}
 
+	// All domains go into wildcard set so "doubleclick.net" blocks both
+	// "doubleclick.net" and all subdomains like "ads.doubleclick.net"
 	if isValidDomain(raw) {
-		b.exactKeys = append(b.exactKeys, hashExact(raw))
+		b.wildcardKeys = append(b.wildcardKeys, hashReversed(raw))
 	}
 }
 
@@ -171,7 +159,7 @@ func (b *Builder) ParseReader(r io.Reader) error {
 	return scanner.Err()
 }
 
-// LoadSources loads a mixed list of remote HTTP/HTTPS URLs and direct inline rules (e.g. "*.ads.com").
+// LoadSources loads a mixed list of remote HTTP/HTTPS URLs and direct inline rules.
 // Remote lists are streamed to cacheDir on disk for low peak RAM and offline resilience.
 func LoadSources(ctx context.Context, sources []string, cacheDir string, forceDownload bool) (*Matcher, error) {
 	if err := os.MkdirAll(cacheDir, 0o750); err != nil {
