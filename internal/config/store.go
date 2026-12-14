@@ -33,8 +33,20 @@ type BlockingConfig struct {
 	Enabled     bool     `json:"enabled"`
 	BlockType   string   `json:"block_type"` // "zeroip" | "nxdomain" | "refused"
 	BlockTTLSec uint32   `json:"block_ttl_sec"`
-	Denylists   []string `json:"denylists"`
-	Allowlists  []string `json:"allowlists"`
+	Denylists   []string `json:"denylists"`    // Remote blocklist URLs (Privacy tab)
+	ThreatLists []string `json:"threat_lists"` // Security threat-intel URLs (Security tab)
+	ManualDeny  []string `json:"manual_deny"`  // Single denied domains (Denylist tab)
+	Allowlists  []string `json:"allowlists"`   // Single allowed domains / URLs (Allowlist tab)
+}
+
+type ParentalConfig struct {
+	Apps              []string `json:"apps"`               // e.g. ["tiktok", "facebook"]
+	Categories        []string `json:"categories"`         // e.g. ["adult", "gambling"]
+	SafeSearch        bool     `json:"safe_search"`        // Enforce SafeSearch on Google/Bing/DDG/YouTube
+	RecreationEnabled bool     `json:"recreation_enabled"` // Allow blocked apps/categories during window
+	RecreationStart   string   `json:"recreation_start"`   // "18:00"
+	RecreationEnd     string   `json:"recreation_end"`     // "20:00"
+	RecreationDays    []int    `json:"recreation_days"`    // 0=Sun..6=Sat
 }
 
 type CachingConfig struct {
@@ -48,9 +60,9 @@ type CachingConfig struct {
 
 type ECSConfig struct {
 	Enabled  bool   `json:"enabled"`
-	IPv4Mask uint8  `json:"ipv4_mask"` // Default 24
-	IPv6Mask uint8  `json:"ipv6_mask"` // Default 56
-	CustomIP string `json:"custom_ip"` // Optional fixed public IP/prefix override
+	IPv4Mask uint8  `json:"ipv4_mask"`
+	IPv6Mask uint8  `json:"ipv6_mask"`
+	CustomIP string `json:"custom_ip"`
 }
 
 type SecurityConfig struct {
@@ -68,6 +80,7 @@ type Config struct {
 	TLS       TLSConfig         `json:"tls"`
 	Upstreams UpstreamConfig    `json:"upstreams"`
 	Blocking  BlockingConfig    `json:"blocking"`
+	Parental  ParentalConfig    `json:"parental"`
 	Caching   CachingConfig     `json:"caching"`
 	ECS       ECSConfig         `json:"ecs"`
 	Security  SecurityConfig    `json:"security"`
@@ -102,7 +115,18 @@ func Default() Config {
 			BlockType:   "zeroip",
 			BlockTTLSec: 60,
 			Denylists:   []string{},
+			ThreatLists: []string{},
+			ManualDeny:  []string{},
 			Allowlists:  []string{},
+		},
+		Parental: ParentalConfig{
+			Apps:              []string{},
+			Categories:        []string{},
+			SafeSearch:        false,
+			RecreationEnabled: false,
+			RecreationStart:   "18:00",
+			RecreationEnd:     "20:00",
+			RecreationDays:    []int{0, 1, 2, 3, 4, 5, 6},
 		},
 		Caching: CachingConfig{
 			Enabled:    true,
@@ -128,6 +152,39 @@ func Default() Config {
 	}
 }
 
+func normalizeConfig(cfg *Config) {
+	if cfg.Blocking.Denylists == nil {
+		cfg.Blocking.Denylists = []string{}
+	}
+	if cfg.Blocking.ThreatLists == nil {
+		cfg.Blocking.ThreatLists = []string{}
+	}
+	if cfg.Blocking.ManualDeny == nil {
+		cfg.Blocking.ManualDeny = []string{}
+	}
+	if cfg.Blocking.Allowlists == nil {
+		cfg.Blocking.Allowlists = []string{}
+	}
+	if cfg.Parental.Apps == nil {
+		cfg.Parental.Apps = []string{}
+	}
+	if cfg.Parental.Categories == nil {
+		cfg.Parental.Categories = []string{}
+	}
+	if cfg.Parental.RecreationDays == nil {
+		cfg.Parental.RecreationDays = []int{0, 1, 2, 3, 4, 5, 6}
+	}
+	if cfg.Parental.RecreationStart == "" {
+		cfg.Parental.RecreationStart = "18:00"
+	}
+	if cfg.Parental.RecreationEnd == "" {
+		cfg.Parental.RecreationEnd = "20:00"
+	}
+	if cfg.CustomDNS == nil {
+		cfg.CustomDNS = map[string]string{}
+	}
+}
+
 type Store struct {
 	path     string
 	mu       sync.Mutex
@@ -144,9 +201,11 @@ func NewStore(path string) (*Store, error) {
 		if err := json.Unmarshal(data, &cfg); err != nil {
 			return nil, fmt.Errorf("parse state file %s: %w", path, err)
 		}
+		normalizeConfig(&cfg)
 	} else if !errors.Is(err, os.ErrNotExist) {
 		return nil, fmt.Errorf("read state file %s: %w", path, err)
 	} else {
+		normalizeConfig(&cfg)
 		if err := s.saveAtomic(&cfg); err != nil {
 			return nil, err
 		}
@@ -182,9 +241,7 @@ func (s *Store) Replace(next Config) error {
 	if next.ECS.IPv6Mask == 0 || next.ECS.IPv6Mask > 128 {
 		next.ECS.IPv6Mask = 56
 	}
-	if next.CustomDNS == nil {
-		next.CustomDNS = map[string]string{}
-	}
+	normalizeConfig(&next)
 
 	raw, err := json.Marshal(&next)
 	if err != nil {
@@ -194,6 +251,7 @@ func (s *Store) Replace(next Config) error {
 	if err := json.Unmarshal(raw, &snapshot); err != nil {
 		return err
 	}
+	normalizeConfig(&snapshot)
 
 	s.mu.Lock()
 	if err := s.saveAtomic(&snapshot); err != nil {
