@@ -8,14 +8,14 @@
   :root { --bg:#000; --card:#0d0d0f; --border:#1f1f24; --text:#f4f4f5; --muted:#8e8e93; --accent:#22c55e; --danger:#ef4444; --blue:#3b82f6; }
   * { box-sizing:border-box; margin:0; padding:0; font-family:system-ui,-apple-system,sans-serif; }
   body { background:var(--bg); color:var(--text); padding:20px; max-width:1100px; margin:auto; }
-  header { display:flex; justify-content:space-between; align-items:center; margin-bottom:20px; border-bottom:1px solid var(--border); padding-bottom:14px; }
+  header { display:flex; justify-content:space-between; align-items:center; margin-bottom:20px; border-bottom:1px solid var(--border); padding-bottom:14px; gap:10px; flex-wrap:wrap; }
   h1 { font-size:1.3rem; letter-spacing:.5px; }
   .badge { font-size:.75rem; padding:4px 10px; border-radius:99px; background:#052e16; color:var(--accent); border:1px solid #14532d; }
   .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(170px,1fr)); gap:12px; margin-bottom:20px; }
   .card { background:var(--card); border:1px solid var(--border); border-radius:12px; padding:16px; }
   .kpi-label { font-size:.78rem; color:var(--muted); margin-bottom:6px; }
   .kpi-val { font-size:1.6rem; font-weight:700; }
-  .tabs { display:flex; gap:8px; margin-bottom:16px; }
+  .tabs { display:flex; gap:8px; margin-bottom:16px; flex-wrap:wrap; }
   .tab { background:var(--card); border:1px solid var(--border); color:var(--muted); padding:8px 16px; border-radius:8px; cursor:pointer; font-size:.88rem; }
   .tab.active { color:var(--text); border-color:var(--accent); }
   .panel { display:none; }
@@ -23,19 +23,27 @@
   table { width:100%; border-collapse:collapse; font-size:.84rem; }
   th,td { text-align:left; padding:10px 8px; border-bottom:1px solid var(--border); }
   th { color:var(--muted); font-weight:500; }
-  .tag { padding:2px 7px; border-radius:6px; font-size:.74rem; font-weight:600; }
+  .tag { padding:2px 7px; border-radius:6px; font-size:.74rem; font-weight:600; display:inline-block; }
   .RESOLVED { background:#172554; color:#60a5fa; }
   .CACHED { background:#052e16; color:#4ade80; }
   .BLOCKED,.REBIND { background:#450a0a; color:#f87171; }
   .ERROR { background:#431407; color:#fb923c; }
+  .sub { font-size:.72rem; color:var(--muted); margin-top:2px; }
   label { display:block; font-size:.82rem; color:var(--muted); margin:12px 0 5px; }
   input,select,textarea { width:100%; background:#050507; color:var(--text); border:1px solid var(--border); border-radius:8px; padding:9px 10px; font-size:.88rem; }
-  textarea { min-height:90px; font-family:monospace; }
+  textarea { min-height:110px; font-family:monospace; }
   .row { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
-  .btn { margin-top:16px; background:var(--accent); color:#000; border:none; padding:10px 20px; border-radius:8px; font-weight:700; cursor:pointer; }
+  .row3 { display:grid; grid-template-columns:1fr 1fr 1fr; gap:12px; }
+  .btn { margin-top:14px; background:var(--accent); color:#000; border:none; padding:10px 18px; border-radius:8px; font-weight:700; cursor:pointer; font-size:.86rem; }
+  .btn-sec { margin-top:14px; margin-left:8px; background:#18181b; color:var(--text); border:1px solid var(--border); padding:10px 16px; border-radius:8px; font-weight:600; cursor:pointer; font-size:.86rem; }
+  .presets { display:flex; gap:8px; flex-wrap:wrap; margin-top:8px; }
+  .chip { background:#111114; color:#d4d4d8; border:1px solid var(--border); padding:5px 10px; border-radius:99px; font-size:.76rem; cursor:pointer; }
+  .chip:hover { border-color:var(--accent); color:var(--accent); }
+  .status-bar { display:flex; gap:16px; flex-wrap:wrap; padding:10px 12px; background:#050507; border:1px solid var(--border); border-radius:8px; font-size:.8rem; color:var(--muted); margin-bottom:10px; }
+  .status-bar b { color:var(--text); }
   .toast { margin-left:12px; font-size:.85rem; color:var(--accent); }
   .hint { font-size:.78rem; color:var(--muted); margin-top:6px; line-height:1.4; }
-  @media(max-width:650px){ .row { grid-template-columns:1fr; } }
+  @media(max-width:650px){ .row,.row3 { grid-template-columns:1fr; } }
 </style>
 </head>
 <body>
@@ -48,11 +56,12 @@
   <div class="card"><div class="kpi-label">Total Queries</div><div class="kpi-val" id="kTotal">0</div></div>
   <div class="card"><div class="kpi-label">Blocked</div><div class="kpi-val" style="color:var(--danger)" id="kBlocked">0</div></div>
   <div class="card"><div class="kpi-label">Cached</div><div class="kpi-val" style="color:var(--accent)" id="kCached">0</div></div>
-  <div class="card"><div class="kpi-label">Errors</div><div class="kpi-val" id="kErrors">0</div></div>
+  <div class="card"><div class="kpi-label">Deny Rules</div><div class="kpi-val" style="color:var(--blue)" id="kRules">0</div></div>
 </div>
 
 <div class="tabs">
   <button class="tab active" onclick="showTab('logs',this)">Live Queries</button>
+  <button class="tab" onclick="showTab('blocking',this)">Blocking &amp; Lists</button>
   <button class="tab" onclick="showTab('settings',this)">Upstreams &amp; Core</button>
   <button class="tab" onclick="showTab('tls',this)">Android Private DNS (DoT)</button>
 </div>
@@ -62,6 +71,47 @@
     <thead><tr><th>Time</th><th>Client</th><th>Proto</th><th>Domain</th><th>Type</th><th>Status</th><th>Latency</th></tr></thead>
     <tbody id="logBody"></tbody>
   </table>
+</div>
+
+<div id="blocking" class="panel card">
+  <div class="status-bar" id="blockStatusBar">Loading blocklist status...</div>
+  <div class="row3">
+    <div>
+      <label>Ad &amp; Tracker Blocking</label>
+      <select id="fBlockEnabled">
+        <option value="true">Enabled</option>
+        <option value="false">Paused / Disabled</option>
+      </select>
+    </div>
+    <div>
+      <label>Block Response Mode</label>
+      <select id="fBlockType">
+        <option value="zeroip">ZeroIP (0.0.0.0 / ::)</option>
+        <option value="nxdomain">NXDOMAIN</option>
+        <option value="refused">REFUSED</option>
+      </select>
+    </div>
+    <div>
+      <label>Block TTL (sec)</label>
+      <input type="number" id="fBlockTTL" min="1" max="86400">
+    </div>
+  </div>
+
+  <label>Denylists (URLs, plain domains, *.wildcards, or ||abp^ — one per line)</label>
+  <div class="presets">
+    <button class="chip" onclick="addPreset('https://cdn.jsdelivr.net/gh/hagezi/dns-blocklists@latest/wildcard/light-onlydomains.txt')">+ HaGeZi Light (~75k)</button>
+    <button class="chip" onclick="addPreset('https://cdn.jsdelivr.net/gh/hagezi/dns-blocklists@latest/wildcard/pro-onlydomains.txt')">+ HaGeZi Pro (~230k)</button>
+    <button class="chip" onclick="addPreset('https://small.oisd.nl/domainswild2')">+ OISD Small</button>
+    <button class="chip" onclick="addPreset('https://raw.githubusercontent.com/StevenBlack/hosts/master/hosts')">+ StevenBlack Hosts</button>
+  </div>
+  <textarea id="fDenylists" placeholder="https://small.oisd.nl/domainswild2&#10;*.doubleclick.net&#10;ads.example.com"></textarea>
+
+  <label>Allowlists / Whitelist (overrides Denylists &amp; CNAME blocks — one per line)</label>
+  <textarea id="fAllowlists" placeholder="google.com&#10;*.whatsapp.net"></textarea>
+
+  <button class="btn" onclick="saveConfig()">Save &amp; Apply Live</button>
+  <button class="btn-sec" onclick="refreshLists()">Refresh Lists Now</button>
+  <span class="toast" id="toastB"></span>
 </div>
 
 <div id="settings" class="panel card">
@@ -82,15 +132,7 @@
   <textarea id="fUpstreams"></textarea>
   <div class="row">
     <div>
-      <label>Blocking Mode</label>
-      <select id="fBlockType">
-        <option value="zeroip">ZeroIP (0.0.0.0 / ::)</option>
-        <option value="nxdomain">NXDOMAIN</option>
-        <option value="refused">REFUSED</option>
-      </select>
-    </div>
-    <div>
-      <label>DNS Cache Enabled</label>
+      <label>DNS Cache Enabled (Milestone 3)</label>
       <select id="fCache">
         <option value="true">Enabled</option>
         <option value="false">Disabled</option>
@@ -121,7 +163,7 @@
     <div><label>Cert File Path (for files mode)</label><input id="fCertFile" placeholder="/etc/letsencrypt/live/.../fullchain.pem"></div>
     <div><label>Key File Path (for files mode)</label><input id="fKeyFile" placeholder="/etc/letsencrypt/live/.../privkey.pem"></div>
   </div>
-  <p class="hint">Note: Changing TLS mode or listening ports saves to state.json and activates on next restart; Upstream changes apply live immediately.</p>
+  <p class="hint">Note: Changing TLS mode or listening ports saves to state.json and activates on next restart; Blocking &amp; Upstream changes apply live immediately.</p>
   <button class="btn" onclick="saveConfig()">Save TLS Settings</button>
   <span class="toast" id="toast2"></span>
 </div>
@@ -136,13 +178,26 @@ function showTab(id, el) {
   el.classList.add('active');
 }
 
+function addPreset(url) {
+  const ta = document.getElementById('fDenylists');
+  const lines = ta.value.split('\n').map(s => s.trim()).filter(Boolean);
+  if (!lines.includes(url)) {
+    lines.push(url);
+    ta.value = lines.join('\n');
+  }
+}
+
 async function loadConfig() {
   const res = await fetch('/api/config');
   cfg = await res.json();
   document.getElementById('fStrategy').value = cfg.upstreams.strategy;
   document.getElementById('fTimeout').value = cfg.upstreams.timeout_sec;
   document.getElementById('fUpstreams').value = (cfg.upstreams.servers || []).join('\n');
-  document.getElementById('fBlockType').value = cfg.blocking.block_type;
+  document.getElementById('fBlockEnabled').value = String(cfg.blocking.enabled);
+  document.getElementById('fBlockType').value = cfg.blocking.block_type || 'zeroip';
+  document.getElementById('fBlockTTL').value = cfg.blocking.block_ttl_sec || 60;
+  document.getElementById('fDenylists').value = (cfg.blocking.denylists || []).join('\n');
+  document.getElementById('fAllowlists').value = (cfg.blocking.allowlists || []).join('\n');
   document.getElementById('fCache').value = String(cfg.caching.enabled);
   document.getElementById('fTlsMode').value = cfg.tls.mode || 'none';
   document.getElementById('fTlsDomain').value = cfg.tls.domain || '';
@@ -150,12 +205,24 @@ async function loadConfig() {
   document.getElementById('fKeyFile').value = cfg.tls.key_file || '';
 }
 
+function showToast(msg) {
+  ['toastB','toast1','toast2'].forEach(id => {
+    const el = document.getElementById(id);
+    el.textContent = msg;
+    setTimeout(() => el.textContent = '', 3500);
+  });
+}
+
 async function saveConfig() {
   if (!cfg) return;
   cfg.upstreams.strategy = document.getElementById('fStrategy').value;
   cfg.upstreams.timeout_sec = parseInt(document.getElementById('fTimeout').value, 10) || 3;
   cfg.upstreams.servers = document.getElementById('fUpstreams').value.split('\n').map(s => s.trim()).filter(Boolean);
+  cfg.blocking.enabled = document.getElementById('fBlockEnabled').value === 'true';
   cfg.blocking.block_type = document.getElementById('fBlockType').value;
+  cfg.blocking.block_ttl_sec = parseInt(document.getElementById('fBlockTTL').value, 10) || 60;
+  cfg.blocking.denylists = document.getElementById('fDenylists').value.split('\n').map(s => s.trim()).filter(Boolean);
+  cfg.blocking.allowlists = document.getElementById('fAllowlists').value.split('\n').map(s => s.trim()).filter(Boolean);
   cfg.caching.enabled = document.getElementById('fCache').value === 'true';
   cfg.tls.mode = document.getElementById('fTlsMode').value;
   cfg.tls.domain = document.getElementById('fTlsDomain').value.trim();
@@ -167,23 +234,34 @@ async function saveConfig() {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(cfg)
   });
-  const msg = res.ok ? 'Saved & applied!' : ('Error: ' + await res.text());
-  ['toast1','toast2'].forEach(id => {
-    const el = document.getElementById(id);
-    el.textContent = msg;
-    setTimeout(() => el.textContent = '', 3000);
-  });
+  showToast(res.ok ? 'Saved & applied live!' : ('Error: ' + await res.text()));
+  setTimeout(refreshStatus, 800);
 }
 
-async function refreshStats() {
+async function refreshLists() {
+  await fetch('/api/blocking/refresh', { method: 'POST' });
+  showToast('Refreshing blocklists in background...');
+  setTimeout(refreshStatus, 1000);
+}
+
+async function refreshStatus() {
   try {
-    const res = await fetch('/api/stats');
-    const s = await res.json();
+    const [sRes, bRes] = await Promise.all([fetch('/api/stats'), fetch('/api/blocking/status')]);
+    const s = await sRes.json();
+    const b = await bRes.json();
+
     document.getElementById('kTotal').textContent = s.total_queries;
     document.getElementById('kBlocked').textContent = s.blocked_queries;
     document.getElementById('kCached').textContent = s.cached_queries;
-    document.getElementById('kErrors').textContent = s.error_queries;
+    document.getElementById('kRules').textContent = (b.denylist_exact + b.denylist_wildcard).toLocaleString();
     document.getElementById('ramBadge').textContent = `RAM: ${s.heap_mb.toFixed(1)} MB | G: ${s.goroutines}`;
+
+    const errHtml = b.last_error ? ` | <span style="color:var(--danger)">Err: ${b.last_error}</span>` : '';
+    document.getElementById('blockStatusBar').innerHTML =
+      `State: <b>${b.refreshing ? 'Refreshing...' : (b.enabled ? 'Active' : 'Paused')}</b> | ` +
+      `Deny: <b>${b.denylist_exact.toLocaleString()}</b> exact, <b>${b.denylist_wildcard.toLocaleString()}</b> wildcard | ` +
+      `Allow: <b>${(b.allowlist_exact + b.allowlist_wildcard).toLocaleString()}</b> | ` +
+      `Last Refresh: <b>${b.last_refresh}</b>${errHtml}`;
 
     const rows = (s.recent || []).slice(0, 50).map(q => `
       <tr>
@@ -192,7 +270,7 @@ async function refreshStats() {
         <td>${q.protocol}</td>
         <td>${q.domain}</td>
         <td>${q.qtype}</td>
-        <td><span class="tag ${q.status}">${q.status}</span></td>
+        <td><span class="tag ${q.status}">${q.status}</span>${q.status === 'BLOCKED' ? '<div class="sub">'+q.reason+'</div>' : ''}</td>
         <td>${q.latency_ms.toFixed(1)} ms</td>
       </tr>`).join('');
     document.getElementById('logBody').innerHTML = rows || '<tr><td colspan="7" style="color:var(--muted)">No queries yet...</td></tr>';
@@ -200,8 +278,8 @@ async function refreshStats() {
 }
 
 loadConfig();
-refreshStats();
-setInterval(refreshStats, 2000);
+refreshStatus();
+setInterval(refreshStatus, 2000);
 </script>
 </body>
 </html>
