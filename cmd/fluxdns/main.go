@@ -18,19 +18,22 @@ func main() {
 	statePath := flag.String("state", "./data/state.json", "Path to persistent state file")
 	flag.Parse()
 
+	rootCtx, rootCancel := context.WithCancel(context.Background())
+	defer rootCancel()
+
 	store, err := config.NewStore(*statePath)
 	if err != nil {
 		log.Fatalf("init config store: %v", err)
 	}
 
 	stats := resolver.NewStatsResolver(200)
+	blocking := resolver.NewBlockingResolver(rootCtx, store, "./data/lists")
 	upstream := resolver.NewUpstreamResolver(store)
 
-	// Milestone 1 Pipeline: Stats -> Upstream
-	// (Milestones 2-4 will plug RateLimit, CustomDNS, Rebinding, Blocking, and Cache right here!)
-	chain := resolver.Chain(stats, upstream)
+	// Milestone 2 Pipeline: Stats -> Blocking -> Upstream
+	chain := resolver.Chain(stats, blocking, upstream)
 
-	srv, err := server.New(store, chain, stats)
+	srv, err := server.New(store, chain, stats, blocking)
 	if err != nil {
 		log.Fatalf("init server: %v", err)
 	}
@@ -44,6 +47,7 @@ func main() {
 	<-sigCh
 
 	log.Println("shutting down FluxDNS...")
+	rootCancel()
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	srv.Stop(ctx)
