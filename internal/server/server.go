@@ -27,6 +27,7 @@ type Server struct {
 	chain      resolver.ChainedResolver
 	stats      *resolver.StatsResolver
 	blocking   *resolver.BlockingResolver
+	caching    *resolver.CachingResolver
 	dnsServers []*dns.Server
 	webServer  *http.Server
 	tlsBundle  *TLSBundle
@@ -37,6 +38,7 @@ func New(
 	chain resolver.ChainedResolver,
 	stats *resolver.StatsResolver,
 	blocking *resolver.BlockingResolver,
+	caching *resolver.CachingResolver,
 ) (*Server, error) {
 	cfg := store.Get()
 
@@ -50,6 +52,7 @@ func New(
 		chain:     chain,
 		stats:     stats,
 		blocking:  blocking,
+		caching:   caching,
 		tlsBundle: tlsBundle,
 	}
 
@@ -79,6 +82,8 @@ func New(
 	httpMux.HandleFunc("GET /api/stats", s.handleGetStats)
 	httpMux.HandleFunc("GET /api/blocking/status", s.handleBlockingStatus)
 	httpMux.HandleFunc("POST /api/blocking/refresh", s.handleBlockingRefresh)
+	httpMux.HandleFunc("GET /api/cache/status", s.handleCacheStatus)
+	httpMux.HandleFunc("POST /api/cache/flush", s.handleCacheFlush)
 	httpMux.HandleFunc("/dns-query", s.handleDoH)
 
 	s.webServer = &http.Server{
@@ -240,6 +245,17 @@ func (s *Server) handleBlockingRefresh(w http.ResponseWriter, r *http.Request) {
 	s.blocking.RefreshNow(context.Background())
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(map[string]string{"status": "refresh_started"})
+}
+
+func (s *Server) handleCacheStatus(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(s.caching.Status())
+}
+
+func (s *Server) handleCacheFlush(w http.ResponseWriter, r *http.Request) {
+	s.caching.Flush()
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(map[string]string{"status": "flushed"})
 }
 
 func (s *Server) handleDoH(w http.ResponseWriter, r *http.Request) {
