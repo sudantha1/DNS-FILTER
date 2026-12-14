@@ -126,29 +126,41 @@ func New(
 	return s, nil
 }
 
-func (s *Server) isAuthenticated(r *http.Request) bool {
+// isSessionValid strictly validates the session cookie (never falls back to stale browser Basic Auth).
+func (s *Server) isSessionValid(r *http.Request) bool {
 	auth := s.store.Get().Auth
 	if auth.Password == "" {
 		return true
 	}
 
-	// 1. Check signed session cookie
-	if c, err := r.Cookie(sessionCookieName); err == nil && c.Value != "" {
-		s.sessMu.Lock()
-		exp, ok := s.sessions[c.Value]
-		if ok && time.Now().Before(exp) {
-			s.sessMu.Unlock()
-			return true
-		}
-		if ok {
-			delete(s.sessions, c.Value)
-		}
-		s.sessMu.Unlock()
+	c, err := r.Cookie(sessionCookieName)
+	if err != nil || c.Value == "" {
+		return false
 	}
 
-	// 2. Fallback to HTTP Basic Auth for curl/API scripts
-	user, pass, ok := r.BasicAuth()
-	if ok {
+	s.sessMu.Lock()
+	defer s.sessMu.Unlock()
+	exp, ok := s.sessions[c.Value]
+	if !ok {
+		return false
+	}
+	if time.Now().After(exp) {
+		delete(s.sessions, c.Value)
+		return false
+	}
+	return true
+}
+
+func (s *Server) isAuthenticated(r *http.Request) bool {
+	if s.isSessionValid(r) {
+		return true
+	}
+	// Browser UI requests must authenticate via session cookie so Logout cannot be bypassed by cached Basic Auth.
+	if r.Header.Get("X-FluxDNS-UI") == "1" {
+		return false
+	}
+	auth := s.store.Get().Auth
+	if user, pass, ok := r.BasicAuth(); ok {
 		return checkCredentials(auth, user, pass)
 	}
 	return false
@@ -168,6 +180,7 @@ func (s *Server) withAuth(next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if !s.isAuthenticated(r) {
 			w.Header().Set("Content-Type", "application/json")
+			w.Header().Set("Cache-Control", "no-store")
 			w.WriteHeader(http.StatusUnauthorized)
 			_ = json.NewEncoder(w).Encode(map[string]string{"error": "unauthorized"})
 			return
@@ -183,9 +196,10 @@ func (s *Server) handleAuthStatus(w http.ResponseWriter, r *http.Request) {
 		user = "admin"
 	}
 	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", "no-store")
 	_ = json.NewEncoder(w).Encode(map[string]any{
 		"auth_enabled":  auth.Password != "",
-		"authenticated": s.isAuthenticated(r),
+		"authenticated": s.isSessionValid(r),
 		"username":      user,
 	})
 }
@@ -216,7 +230,6 @@ func (s *Server) handleAuthLogin(w http.ResponseWriter, r *http.Request) {
 	token := hex.EncodeToString(raw)
 
 	s.sessMu.Lock()
-	// Prune expired sessions
 	now := time.Now()
 	for k, exp := range s.sessions {
 		if now.After(exp) {
@@ -249,9 +262,12 @@ func (s *Server) handleAuthLogout(w http.ResponseWriter, r *http.Request) {
 		Value:    "",
 		Path:     "/",
 		HttpOnly: true,
+		SameSite: http.SameSiteLaxMode,
+		Expires:  time.Unix(0, 0),
 		MaxAge:   -1,
 	})
 	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", "no-store")
 	_ = json.NewEncoder(w).Encode(map[string]string{"status": "logged_out"})
 }
 
@@ -369,6 +385,7 @@ func extractClientID(serverName, baseDomain string) string {
 
 func (s *Server) handleDashboard(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-store")
 	_, _ = w.Write(dashboardHTML)
 }
 
