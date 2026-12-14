@@ -26,7 +26,7 @@ func main() {
 		log.Fatalf("init config store: %v", err)
 	}
 
-	stats := resolver.NewStatsResolver(200)
+	stats := resolver.NewStatsResolver("./data/logs")
 	rateLimit := resolver.NewRateLimitResolver(rootCtx, store)
 	customDNS := resolver.NewCustomDNSResolver(store)
 	rebinding := resolver.NewRebindingResolver(store)
@@ -56,4 +56,5 @@ func main() {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	srv.Stop(ctx)
+	stats.Close()
 }
