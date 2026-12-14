@@ -16,7 +16,7 @@
   .kpi-label { font-size:.78rem; color:var(--muted); margin-bottom:6px; }
   .kpi-val { font-size:1.6rem; font-weight:700; }
   .tabs { display:flex; gap:8px; margin-bottom:16px; flex-wrap:wrap; }
-  .tab { background:var(--card); border:1px solid var(--border); color:var(--muted); padding:8px 16px; border-radius:8px; cursor:pointer; font-size:.88rem; }
+  .tab { background:var(--card); border:1px solid var(--border); color:var(--muted); padding:8px 14px; border-radius:8px; cursor:pointer; font-size:.86rem; }
   .tab.active { color:var(--text); border-color:var(--accent); }
   .panel { display:none; }
   .panel.active { display:block; }
@@ -25,13 +25,13 @@
   th { color:var(--muted); font-weight:500; }
   .tag { padding:2px 7px; border-radius:6px; font-size:.74rem; font-weight:600; display:inline-block; }
   .RESOLVED { background:#172554; color:#60a5fa; }
-  .CACHED { background:#052e16; color:#4ade80; }
+  .CACHED,.CUSTOMDNS { background:#052e16; color:#4ade80; }
   .BLOCKED,.REBIND { background:#450a0a; color:#f87171; }
   .ERROR { background:#431407; color:#fb923c; }
   .sub { font-size:.72rem; color:var(--muted); margin-top:2px; }
   label { display:block; font-size:.82rem; color:var(--muted); margin:12px 0 5px; }
   input,select,textarea { width:100%; background:#050507; color:var(--text); border:1px solid var(--border); border-radius:8px; padding:9px 10px; font-size:.88rem; }
-  textarea { min-height:110px; font-family:monospace; }
+  textarea { min-height:105px; font-family:monospace; }
   .row { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
   .row3 { display:grid; grid-template-columns:1fr 1fr 1fr; gap:12px; }
   .btn { margin-top:14px; background:var(--accent); color:#000; border:none; padding:10px 18px; border-radius:8px; font-weight:700; cursor:pointer; font-size:.86rem; }
@@ -63,6 +63,7 @@
   <button class="tab active" onclick="showTab('logs',this)">Live Queries</button>
   <button class="tab" onclick="showTab('blocking',this)">Blocking &amp; Lists</button>
   <button class="tab" onclick="showTab('settings',this)">Upstreams &amp; Cache</button>
+  <button class="tab" onclick="showTab('security',this)">Security &amp; Custom DNS</button>
   <button class="tab" onclick="showTab('tls',this)">Android Private DNS (DoT)</button>
 </div>
 
@@ -104,10 +105,10 @@
     <button class="chip" onclick="addPreset('https://small.oisd.nl/domainswild2')">+ OISD Small</button>
     <button class="chip" onclick="addPreset('https://raw.githubusercontent.com/StevenBlack/hosts/master/hosts')">+ StevenBlack Hosts</button>
   </div>
-  <textarea id="fDenylists" placeholder="https://small.oisd.nl/domainswild2&#10;*.doubleclick.net&#10;ads.example.com"></textarea>
+  <textarea id="fDenylists"></textarea>
 
   <label>Allowlists / Whitelist (overrides Denylists &amp; CNAME blocks — one per line)</label>
-  <textarea id="fAllowlists" placeholder="google.com&#10;*.whatsapp.net"></textarea>
+  <textarea id="fAllowlists"></textarea>
 
   <button class="btn" onclick="saveConfig()">Save &amp; Apply Live</button>
   <button class="btn-sec" onclick="refreshLists()">Refresh Lists Now</button>
@@ -153,19 +154,50 @@
     </div>
   </div>
   <div class="row">
-    <div>
-      <label>Min Cache TTL (sec)</label>
-      <input type="number" id="fMinTTL" min="0" max="86400">
-    </div>
-    <div>
-      <label>Max Cache TTL (sec)</label>
-      <input type="number" id="fMaxTTL" min="60" max="86400">
-    </div>
+    <div><label>Min Cache TTL (sec)</label><input type="number" id="fMinTTL" min="0" max="86400"></div>
+    <div><label>Max Cache TTL (sec)</label><input type="number" id="fMaxTTL" min="60" max="86400"></div>
   </div>
 
   <button class="btn" onclick="saveConfig()">Save &amp; Apply Live</button>
   <button class="btn-sec" onclick="flushCache()">Flush DNS Cache</button>
   <span class="toast" id="toast1"></span>
+</div>
+
+<div id="security" class="panel card">
+  <div class="row3">
+    <div>
+      <label>DNS Rebinding Protection</label>
+      <select id="fRebind">
+        <option value="true">Enabled</option>
+        <option value="false">Disabled</option>
+      </select>
+    </div>
+    <div>
+      <label>Rate Limiting (Flood Guard)</label>
+      <select id="fRL">
+        <option value="true">Enabled</option>
+        <option value="false">Disabled</option>
+      </select>
+    </div>
+    <div>
+      <label>Rate Limit (QPS / Burst)</label>
+      <div style="display:flex;gap:6px">
+        <input type="number" id="fRLQPS" min="1" max="10000" placeholder="50">
+        <input type="number" id="fRLBurst" min="1" max="20000" placeholder="100">
+      </div>
+    </div>
+  </div>
+
+  <label>Custom DNS Records (domain=IP, one per line — e.g. router.home=192.168.1.1)</label>
+  <textarea id="fCustomDNS" placeholder="router.home=192.168.1.1&#10;myserver.local=10.0.0.5"></textarea>
+
+  <div class="row">
+    <div><label>Dashboard Admin Username</label><input id="fAuthUser" placeholder="admin"></div>
+    <div><label>Dashboard Admin Password (leave empty to disable login)</label><input type="password" id="fAuthPass" placeholder="Set strong password"></div>
+  </div>
+
+  <button class="btn" onclick="saveConfig()">Save &amp; Apply Live</button>
+  <span class="toast" id="toastS"></span>
 </div>
 
 <div id="tls" class="panel card">
@@ -188,7 +220,7 @@
     <div><label>Cert File Path (for files mode)</label><input id="fCertFile" placeholder="/etc/letsencrypt/live/.../fullchain.pem"></div>
     <div><label>Key File Path (for files mode)</label><input id="fKeyFile" placeholder="/etc/letsencrypt/live/.../privkey.pem"></div>
   </div>
-  <p class="hint">Note: Changing TLS mode or listening ports saves to state.json and activates on next restart; Blocking, Cache &amp; Upstream changes apply live immediately.</p>
+  <p class="hint">Note: Changing TLS mode saves to state.json and activates on next restart; all other settings apply live immediately.</p>
   <button class="btn" onclick="saveConfig()">Save TLS Settings</button>
   <span class="toast" id="toast2"></span>
 </div>
@@ -228,6 +260,13 @@ async function loadConfig() {
   document.getElementById('fMaxItems').value = cfg.caching.max_items || 10000;
   document.getElementById('fMinTTL').value = cfg.caching.min_ttl_sec ?? 60;
   document.getElementById('fMaxTTL').value = cfg.caching.max_ttl_sec || 3600;
+  document.getElementById('fRebind').value = String(cfg.security.rebinding_protection);
+  document.getElementById('fRL').value = String(cfg.security.rate_limit_enabled);
+  document.getElementById('fRLQPS').value = cfg.security.rate_limit_qps || 50;
+  document.getElementById('fRLBurst').value = cfg.security.rate_limit_burst || 100;
+  document.getElementById('fCustomDNS').value = Object.entries(cfg.custom_dns || {}).map(([k,v]) => `${k}=${v}`).join('\n');
+  document.getElementById('fAuthUser').value = (cfg.auth && cfg.auth.username) || 'admin';
+  document.getElementById('fAuthPass').value = (cfg.auth && cfg.auth.password) || '';
   document.getElementById('fTlsMode').value = cfg.tls.mode || 'none';
   document.getElementById('fTlsDomain').value = cfg.tls.domain || '';
   document.getElementById('fCertFile').value = cfg.tls.cert_file || '';
@@ -235,7 +274,7 @@ async function loadConfig() {
 }
 
 function showToast(msg) {
-  ['toastB','toast1','toast2'].forEach(id => {
+  ['toastB','toast1','toastS','toast2'].forEach(id => {
     const el = document.getElementById(id);
     el.textContent = msg;
     setTimeout(() => el.textContent = '', 3500);
@@ -257,6 +296,24 @@ async function saveConfig() {
   cfg.caching.max_items = parseInt(document.getElementById('fMaxItems').value, 10) || 10000;
   cfg.caching.min_ttl_sec = parseInt(document.getElementById('fMinTTL').value, 10) || 0;
   cfg.caching.max_ttl_sec = parseInt(document.getElementById('fMaxTTL').value, 10) || 3600;
+  cfg.security.rebinding_protection = document.getElementById('fRebind').value === 'true';
+  cfg.security.rate_limit_enabled = document.getElementById('fRL').value === 'true';
+  cfg.security.rate_limit_qps = parseInt(document.getElementById('fRLQPS').value, 10) || 50;
+  cfg.security.rate_limit_burst = parseInt(document.getElementById('fRLBurst').value, 10) || 100;
+
+  const customMap = {};
+  document.getElementById('fCustomDNS').value.split('\n').forEach(line => {
+    const parts = line.split('=');
+    if (parts.length === 2 && parts[0].trim() && parts[1].trim()) {
+      customMap[parts[0].trim()] = parts[1].trim();
+    }
+  });
+  cfg.custom_dns = customMap;
+
+  cfg.auth = {
+    username: document.getElementById('fAuthUser').value.trim() || 'admin',
+    password: document.getElementById('fAuthPass').value
+  };
   cfg.tls.mode = document.getElementById('fTlsMode').value;
   cfg.tls.domain = document.getElementById('fTlsDomain').value.trim();
   cfg.tls.cert_file = document.getElementById('fCertFile').value.trim();
@@ -319,7 +376,7 @@ async function refreshStatus() {
         <td>${q.protocol}</td>
         <td>${q.domain}</td>
         <td>${q.qtype}</td>
-        <td><span class="tag ${q.status}">${q.status}</span>${q.status === 'BLOCKED' ? '<div class="sub">'+q.reason+'</div>' : ''}</td>
+        <td><span class="tag ${q.status}">${q.status}</span>${(q.status === 'BLOCKED' || q.status === 'REBIND' || q.status === 'CUSTOMDNS') ? '<div class="sub">'+q.reason+'</div>' : ''}</td>
         <td>${q.latency_ms.toFixed(1)} ms</td>
       </tr>`).join('');
     document.getElementById('logBody').innerHTML = rows || '<tr><td colspan="7" style="color:var(--muted)">No queries yet...</td></tr>';
