@@ -2,9 +2,11 @@ package server
 
 import (
 	"context"
+	"crypto/rand"
 	"crypto/subtle"
 	_ "embed"
 	"encoding/base64"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"io"
@@ -13,6 +15,7 @@ import (
 	"net/http"
 	"runtime"
 	"strings"
+	"sync"
 	"time"
 
 	"fluxdns/internal/config"
@@ -24,6 +27,11 @@ import (
 //go:embed index.html
 var dashboardHTML []byte
 
+const (
+	sessionCookieName = "fluxdns_session"
+	sessionDuration   = 7 * 24 * time.Hour
+)
+
 type Server struct {
 	store      *config.Store
 	chain      resolver.ChainedResolver
@@ -33,6 +41,9 @@ type Server struct {
 	dnsServers []*dns.Server
 	webServer  *http.Server
 	tlsBundle  *TLSBundle
+
+	sessMu   sync.Mutex
+	sessions map[string]time.Time
 }
 
 func New(
@@ -56,6 +67,7 @@ func New(
 		blocking:  blocking,
 		caching:   caching,
 		tlsBundle: tlsBundle,
+		sessions:  make(map[string]time.Time),
 	}
 
 	mux := dns.NewServeMux()
@@ -88,10 +100,17 @@ func New(
 	}
 
 	httpMux := http.NewServeMux()
-	httpMux.HandleFunc("GET /{$}", s.withAuth(s.handleDashboard))
+	httpMux.HandleFunc("GET /{$}", s.handleDashboard)
+	httpMux.HandleFunc("GET /api/auth/status", s.handleAuthStatus)
+	httpMux.HandleFunc("POST /api/auth/login", s.handleAuthLogin)
+	httpMux.HandleFunc("POST /api/auth/logout", s.handleAuthLogout)
+
+	httpMux.HandleFunc("GET /api/setup/info", s.withAuth(s.handleSetupInfo))
 	httpMux.HandleFunc("GET /api/config", s.withAuth(s.handleGetConfig))
 	httpMux.HandleFunc("PUT /api/config", s.withAuth(s.handlePutConfig))
 	httpMux.HandleFunc("GET /api/stats", s.withAuth(s.handleGetStats))
+	httpMux.HandleFunc("GET /api/analytics", s.withAuth(s.handleGetAnalytics))
+	httpMux.HandleFunc("POST /api/analytics/reset", s.withAuth(s.handleResetAnalytics))
 	httpMux.HandleFunc("GET /api/blocking/status", s.withAuth(s.handleBlockingStatus))
 	httpMux.HandleFunc("POST /api/blocking/refresh", s.withAuth(s.handleBlockingRefresh))
 	httpMux.HandleFunc("GET /api/cache/status", s.withAuth(s.handleCacheStatus))
@@ -107,27 +126,133 @@ func New(
 	return s, nil
 }
 
+func (s *Server) isAuthenticated(r *http.Request) bool {
+	auth := s.store.Get().Auth
+	if auth.Password == "" {
+		return true
+	}
+
+	// 1. Check signed session cookie
+	if c, err := r.Cookie(sessionCookieName); err == nil && c.Value != "" {
+		s.sessMu.Lock()
+		exp, ok := s.sessions[c.Value]
+		if ok && time.Now().Before(exp) {
+			s.sessMu.Unlock()
+			return true
+		}
+		if ok {
+			delete(s.sessions, c.Value)
+		}
+		s.sessMu.Unlock()
+	}
+
+	// 2. Fallback to HTTP Basic Auth for curl/API scripts
+	user, pass, ok := r.BasicAuth()
+	if ok {
+		return checkCredentials(auth, user, pass)
+	}
+	return false
+}
+
+func checkCredentials(auth config.AuthConfig, user, pass string) bool {
+	expectedUser := auth.Username
+	if expectedUser == "" {
+		expectedUser = "admin"
+	}
+	uOK := subtle.ConstantTimeCompare([]byte(user), []byte(expectedUser)) == 1
+	pOK := subtle.ConstantTimeCompare([]byte(pass), []byte(auth.Password)) == 1
+	return uOK && pOK
+}
+
 func (s *Server) withAuth(next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		auth := s.store.Get().Auth
-		if auth.Password == "" {
-			next(w, r)
-			return
-		}
-		user, pass, ok := r.BasicAuth()
-		expectedUser := auth.Username
-		if expectedUser == "" {
-			expectedUser = "admin"
-		}
-		userOK := subtle.ConstantTimeCompare([]byte(user), []byte(expectedUser)) == 1
-		passOK := subtle.ConstantTimeCompare([]byte(pass), []byte(auth.Password)) == 1
-		if !ok || !userOK || !passOK {
-			w.Header().Set("WWW-Authenticate", `Basic realm="FluxDNS"`)
-			http.Error(w, "Unauthorized", http.StatusUnauthorized)
+		if !s.isAuthenticated(r) {
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusUnauthorized)
+			_ = json.NewEncoder(w).Encode(map[string]string{"error": "unauthorized"})
 			return
 		}
 		next(w, r)
 	}
+}
+
+func (s *Server) handleAuthStatus(w http.ResponseWriter, r *http.Request) {
+	auth := s.store.Get().Auth
+	user := auth.Username
+	if user == "" {
+		user = "admin"
+	}
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(map[string]any{
+		"auth_enabled":  auth.Password != "",
+		"authenticated": s.isAuthenticated(r),
+		"username":      user,
+	})
+}
+
+func (s *Server) handleAuthLogin(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		Username string `json:"username"`
+		Password string `json:"password"`
+	}
+	if err := json.NewDecoder(io.LimitReader(r.Body, 4096)).Decode(&body); err != nil {
+		http.Error(w, "invalid request", http.StatusBadRequest)
+		return
+	}
+
+	auth := s.store.Get().Auth
+	if auth.Password != "" && !checkCredentials(auth, body.Username, body.Password) {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusUnauthorized)
+		_ = json.NewEncoder(w).Encode(map[string]string{"error": "Invalid username or password"})
+		return
+	}
+
+	raw := make([]byte, 32)
+	if _, err := rand.Read(raw); err != nil {
+		http.Error(w, "session error", http.StatusInternalServerError)
+		return
+	}
+	token := hex.EncodeToString(raw)
+
+	s.sessMu.Lock()
+	// Prune expired sessions
+	now := time.Now()
+	for k, exp := range s.sessions {
+		if now.After(exp) {
+			delete(s.sessions, k)
+		}
+	}
+	s.sessions[token] = now.Add(sessionDuration)
+	s.sessMu.Unlock()
+
+	http.SetCookie(w, &http.Cookie{
+		Name:     sessionCookieName,
+		Value:    token,
+		Path:     "/",
+		HttpOnly: true,
+		SameSite: http.SameSiteLaxMode,
+		MaxAge:   int(sessionDuration.Seconds()),
+	})
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(map[string]string{"status": "ok"})
+}
+
+func (s *Server) handleAuthLogout(w http.ResponseWriter, r *http.Request) {
+	if c, err := r.Cookie(sessionCookieName); err == nil && c.Value != "" {
+		s.sessMu.Lock()
+		delete(s.sessions, c.Value)
+		s.sessMu.Unlock()
+	}
+	http.SetCookie(w, &http.Cookie{
+		Name:     sessionCookieName,
+		Value:    "",
+		Path:     "/",
+		HttpOnly: true,
+		MaxAge:   -1,
+	})
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(map[string]string{"status": "logged_out"})
 }
 
 func (s *Server) Start() error {
@@ -247,6 +372,30 @@ func (s *Server) handleDashboard(w http.ResponseWriter, r *http.Request) {
 	_, _ = w.Write(dashboardHTML)
 }
 
+func (s *Server) handleSetupInfo(w http.ResponseWriter, r *http.Request) {
+	cfg := s.store.Get()
+	clientIP, _, _ := net.SplitHostPort(r.RemoteAddr)
+	if xff := r.Header.Get("X-Forwarded-For"); xff != "" {
+		clientIP = strings.TrimSpace(strings.Split(xff, ",")[0])
+	}
+	host := r.Host
+	dohURL := "http://" + host + "/dns-query"
+	if cfg.TLS.Domain != "" {
+		dohURL = "https://" + cfg.TLS.Domain + "/dns-query"
+	}
+
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(map[string]any{
+		"dot_hostname": cfg.TLS.Domain,
+		"dot_port":     cfg.ListenDoT,
+		"dns_port":     cfg.ListenDNS,
+		"doh_url":      dohURL,
+		"server_host":  strings.Split(host, ":")[0],
+		"client_ip":    clientIP,
+		"tls_mode":     cfg.TLS.Mode,
+	})
+}
+
 func (s *Server) handleGetConfig(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(s.store.Get())
@@ -269,6 +418,17 @@ func (s *Server) handlePutConfig(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handleGetStats(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(s.stats.Snapshot())
+}
+
+func (s *Server) handleGetAnalytics(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(s.stats.Analytics())
+}
+
+func (s *Server) handleResetAnalytics(w http.ResponseWriter, r *http.Request) {
+	s.stats.Reset()
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(map[string]string{"status": "reset"})
 }
 
 func (s *Server) handleBlockingStatus(w http.ResponseWriter, r *http.Request) {
