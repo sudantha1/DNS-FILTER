@@ -28,12 +28,13 @@ func main() {
 
 	stats := resolver.NewStatsResolver(200)
 	blocking := resolver.NewBlockingResolver(rootCtx, store, "./data/lists")
+	caching := resolver.NewCachingResolver(rootCtx, store)
 	upstream := resolver.NewUpstreamResolver(store)
 
-	// Milestone 2 Pipeline: Stats -> Blocking -> Upstream
-	chain := resolver.Chain(stats, blocking, upstream)
+	// Milestone 3 Pipeline: Stats -> Blocking -> Caching -> Upstream
+	chain := resolver.Chain(stats, blocking, caching, upstream)
 
-	srv, err := server.New(store, chain, stats, blocking)
+	srv, err := server.New(store, chain, stats, blocking, caching)
 	if err != nil {
 		log.Fatalf("init server: %v", err)
 	}
