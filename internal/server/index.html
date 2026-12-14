@@ -62,7 +62,7 @@
 <div class="tabs">
   <button class="tab active" onclick="showTab('logs',this)">Live Queries</button>
   <button class="tab" onclick="showTab('blocking',this)">Blocking &amp; Lists</button>
-  <button class="tab" onclick="showTab('settings',this)">Upstreams &amp; Core</button>
+  <button class="tab" onclick="showTab('settings',this)">Upstreams &amp; Cache</button>
   <button class="tab" onclick="showTab('tls',this)">Android Private DNS (DoT)</button>
 </div>
 
@@ -115,6 +115,7 @@
 </div>
 
 <div id="settings" class="panel card">
+  <div class="status-bar" id="cacheStatusBar">Loading cache status...</div>
   <div class="row">
     <div>
       <label>Upstream Strategy</label>
@@ -130,16 +131,40 @@
   </div>
   <label>Upstream DNS Servers (one per line: IP:53, https://..., tls://...)</label>
   <textarea id="fUpstreams"></textarea>
-  <div class="row">
+
+  <div class="row3">
     <div>
-      <label>DNS Cache Enabled (Milestone 3)</label>
+      <label>DNS Cache</label>
       <select id="fCache">
         <option value="true">Enabled</option>
         <option value="false">Disabled</option>
       </select>
     </div>
+    <div>
+      <label>Background Prefetching</label>
+      <select id="fPrefetch">
+        <option value="true">Enabled (0ms Popular Hits)</option>
+        <option value="false">Disabled</option>
+      </select>
+    </div>
+    <div>
+      <label>Max Cache Items</label>
+      <input type="number" id="fMaxItems" min="100" max="500000">
+    </div>
   </div>
+  <div class="row">
+    <div>
+      <label>Min Cache TTL (sec)</label>
+      <input type="number" id="fMinTTL" min="0" max="86400">
+    </div>
+    <div>
+      <label>Max Cache TTL (sec)</label>
+      <input type="number" id="fMaxTTL" min="60" max="86400">
+    </div>
+  </div>
+
   <button class="btn" onclick="saveConfig()">Save &amp; Apply Live</button>
+  <button class="btn-sec" onclick="flushCache()">Flush DNS Cache</button>
   <span class="toast" id="toast1"></span>
 </div>
 
@@ -163,7 +188,7 @@
     <div><label>Cert File Path (for files mode)</label><input id="fCertFile" placeholder="/etc/letsencrypt/live/.../fullchain.pem"></div>
     <div><label>Key File Path (for files mode)</label><input id="fKeyFile" placeholder="/etc/letsencrypt/live/.../privkey.pem"></div>
   </div>
-  <p class="hint">Note: Changing TLS mode or listening ports saves to state.json and activates on next restart; Blocking &amp; Upstream changes apply live immediately.</p>
+  <p class="hint">Note: Changing TLS mode or listening ports saves to state.json and activates on next restart; Blocking, Cache &amp; Upstream changes apply live immediately.</p>
   <button class="btn" onclick="saveConfig()">Save TLS Settings</button>
   <span class="toast" id="toast2"></span>
 </div>
@@ -199,6 +224,10 @@ async function loadConfig() {
   document.getElementById('fDenylists').value = (cfg.blocking.denylists || []).join('\n');
   document.getElementById('fAllowlists').value = (cfg.blocking.allowlists || []).join('\n');
   document.getElementById('fCache').value = String(cfg.caching.enabled);
+  document.getElementById('fPrefetch').value = String(cfg.caching.prefetch);
+  document.getElementById('fMaxItems').value = cfg.caching.max_items || 10000;
+  document.getElementById('fMinTTL').value = cfg.caching.min_ttl_sec ?? 60;
+  document.getElementById('fMaxTTL').value = cfg.caching.max_ttl_sec || 3600;
   document.getElementById('fTlsMode').value = cfg.tls.mode || 'none';
   document.getElementById('fTlsDomain').value = cfg.tls.domain || '';
   document.getElementById('fCertFile').value = cfg.tls.cert_file || '';
@@ -224,6 +253,10 @@ async function saveConfig() {
   cfg.blocking.denylists = document.getElementById('fDenylists').value.split('\n').map(s => s.trim()).filter(Boolean);
   cfg.blocking.allowlists = document.getElementById('fAllowlists').value.split('\n').map(s => s.trim()).filter(Boolean);
   cfg.caching.enabled = document.getElementById('fCache').value === 'true';
+  cfg.caching.prefetch = document.getElementById('fPrefetch').value === 'true';
+  cfg.caching.max_items = parseInt(document.getElementById('fMaxItems').value, 10) || 10000;
+  cfg.caching.min_ttl_sec = parseInt(document.getElementById('fMinTTL').value, 10) || 0;
+  cfg.caching.max_ttl_sec = parseInt(document.getElementById('fMaxTTL').value, 10) || 3600;
   cfg.tls.mode = document.getElementById('fTlsMode').value;
   cfg.tls.domain = document.getElementById('fTlsDomain').value.trim();
   cfg.tls.cert_file = document.getElementById('fCertFile').value.trim();
@@ -244,11 +277,22 @@ async function refreshLists() {
   setTimeout(refreshStatus, 1000);
 }
 
+async function flushCache() {
+  await fetch('/api/cache/flush', { method: 'POST' });
+  showToast('DNS Cache flushed!');
+  setTimeout(refreshStatus, 500);
+}
+
 async function refreshStatus() {
   try {
-    const [sRes, bRes] = await Promise.all([fetch('/api/stats'), fetch('/api/blocking/status')]);
+    const [sRes, bRes, cRes] = await Promise.all([
+      fetch('/api/stats'),
+      fetch('/api/blocking/status'),
+      fetch('/api/cache/status')
+    ]);
     const s = await sRes.json();
     const b = await bRes.json();
+    const c = await cRes.json();
 
     document.getElementById('kTotal').textContent = s.total_queries;
     document.getElementById('kBlocked').textContent = s.blocked_queries;
@@ -262,6 +306,11 @@ async function refreshStatus() {
       `Deny: <b>${b.denylist_exact.toLocaleString()}</b> exact, <b>${b.denylist_wildcard.toLocaleString()}</b> wildcard | ` +
       `Allow: <b>${(b.allowlist_exact + b.allowlist_wildcard).toLocaleString()}</b> | ` +
       `Last Refresh: <b>${b.last_refresh}</b>${errHtml}`;
+
+    document.getElementById('cacheStatusBar').innerHTML =
+      `Cache: <b>${c.enabled ? 'Active' : 'Disabled'}</b> | ` +
+      `Entries: <b>${c.entries.toLocaleString()} / ${c.max_items.toLocaleString()}</b> | ` +
+      `Prefetch: <b>${c.prefetch ? 'On' : 'Off'}</b> (<b>${c.prefetched.toLocaleString()}</b> reloaded)`;
 
     const rows = (s.recent || []).slice(0, 50).map(q => `
       <tr>
