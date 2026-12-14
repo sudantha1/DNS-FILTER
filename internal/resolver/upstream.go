@@ -11,6 +11,7 @@ import (
 	"math/rand/v2"
 	"net"
 	"net/http"
+	"net/http/httptrace"
 	"net/url"
 	"strings"
 	"sync/atomic"
@@ -23,7 +24,8 @@ import (
 
 const (
 	dohContentType = "application/dns-message"
-	udpBufferFloor = 1232 // DNS Flag Day 2020
+	udpBufferFloor = 1232
+	dohMaxAttempts = 3
 )
 
 type upstreamEndpoint struct {
@@ -34,7 +36,7 @@ type upstreamEndpoint struct {
 	udpClient  *dns.Client
 	tcpClient  *dns.Client
 	dotClient  *dns.Client
-	lastErr    atomic.Int64 // UnixNano of last error
+	lastErr    atomic.Int64
 }
 
 type upstreamPool struct {
@@ -83,10 +85,16 @@ func (u *UpstreamResolver) reload(cfg *config.Config) {
 func buildEndpoint(raw string, timeout time.Duration) *upstreamEndpoint {
 	switch {
 	case strings.HasPrefix(raw, "https://"):
+		dialer := &net.Dialer{
+			Timeout:   timeout,
+			KeepAlive: 30 * time.Second,
+		}
 		tr := &http.Transport{
+			DialContext:         dialer.DialContext,
 			MaxIdleConns:        64,
-			MaxIdleConnsPerHost: 16,
-			IdleConnTimeout:     30 * time.Second,
+			MaxIdleConnsPerHost: 32,
+			IdleConnTimeout:     60 * time.Second,
+			TLSHandshakeTimeout: timeout,
 			ForceAttemptHTTP2:   true,
 			TLSClientConfig: &tls.Config{
 				MinVersion:         tls.VersionTLS12,
@@ -161,7 +169,6 @@ func (u *UpstreamResolver) Resolve(ctx context.Context, req *model.Request) (*mo
 		if err == nil && resp.Res.Rcode != dns.RcodeServerFailure {
 			return resp, nil
 		}
-		// Retry with a different upstream on failure
 		fallback := weightedRandom(pool.endpoints, chosen)
 		if fallback != nil {
 			return fallback.query(ctx, req.Req, pool.timeout)
@@ -169,7 +176,6 @@ func (u *UpstreamResolver) Resolve(ctx context.Context, req *model.Request) (*mo
 		return resp, err
 	}
 
-	// Parallel race: fire 2 upstreams, return fastest non-SERVFAIL, cancel loser
 	raceCtx, cancel := context.WithCancel(ctx)
 	defer cancel()
 
@@ -274,6 +280,7 @@ func (e *upstreamEndpoint) exchangeUDPWithFallback(ctx context.Context, msg *dns
 	return resp, nil
 }
 
+// exchangeDoH retries transparently when a reused keep-alive HTTP/2 connection was closed by upstream.
 func (e *upstreamEndpoint) exchangeDoH(ctx context.Context, msg *dns.Msg) (*dns.Msg, error) {
 	packed, err := msg.Pack()
 	if err != nil {
@@ -282,20 +289,38 @@ func (e *upstreamEndpoint) exchangeDoH(ctx context.Context, msg *dns.Msg) (*dns.
 	if len(packed) < 2 {
 		return nil, errors.New("short packed DNS message")
 	}
-	// RFC 8484 §4.1: set wire ID to 0
 	packed[0], packed[1] = 0, 0
 
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, e.addr, bytes.NewReader(packed))
-	if err != nil {
-		return nil, err
-	}
-	req.Header.Set("Content-Type", dohContentType)
-	req.Header.Set("Accept", dohContentType)
+	var httpResp *http.Response
+	for attempt := range dohMaxAttempts {
+		if attempt > 0 {
+			e.httpClient.CloseIdleConnections()
+		}
 
-	httpResp, err := e.httpClient.Do(req)
+		var reused atomic.Bool
+		traceCtx := httptrace.WithClientTrace(ctx, &httptrace.ClientTrace{
+			GotConn: func(info httptrace.GotConnInfo) { reused.Store(info.Reused) },
+		})
+
+		req, reqErr := http.NewRequestWithContext(traceCtx, http.MethodPost, e.addr, bytes.NewReader(packed))
+		if reqErr != nil {
+			return nil, reqErr
+		}
+		req.Header.Set("Content-Type", dohContentType)
+		req.Header.Set("Accept", dohContentType)
+
+		httpResp, err = e.httpClient.Do(req)
+		if err == nil || !reused.Load() || ctx.Err() != nil || isTimeoutErr(err) {
+			break
+		}
+		if httpResp != nil {
+			_ = httpResp.Body.Close()
+		}
+	}
 	if err != nil {
 		return nil, err
 	}
+
 	defer func() {
 		_, _ = io.CopyN(io.Discard, httpResp.Body, dns.MaxMsgSize)
 		_ = httpResp.Body.Close()
@@ -321,6 +346,11 @@ func (e *upstreamEndpoint) exchangeDoH(ctx context.Context, msg *dns.Msg) (*dns.
 	return reply, nil
 }
 
+func isTimeoutErr(err error) bool {
+	var ne net.Error
+	return errors.As(err, &ne) && ne.Timeout()
+}
+
 func stripOPT(m *dns.Msg) {
 	n := 0
 	for _, rr := range m.Extra {
@@ -342,7 +372,6 @@ func pickWeighted(all []*upstreamEndpoint, n int) []*upstreamEndpoint {
 	return chosen
 }
 
-// Zero-allocation single-pass weighted reservoir sampling (penalizes recently errored upstreams).
 func weightedRandom(all, exclude []*upstreamEndpoint) *upstreamEndpoint {
 	const baseWeight = 60.0
 	var (
