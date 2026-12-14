@@ -14,6 +14,7 @@ import (
 	"net"
 	"net/http"
 	"runtime"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -109,6 +110,7 @@ func New(
 	httpMux.HandleFunc("GET /api/config", s.withAuth(s.handleGetConfig))
 	httpMux.HandleFunc("PUT /api/config", s.withAuth(s.handlePutConfig))
 	httpMux.HandleFunc("GET /api/stats", s.withAuth(s.handleGetStats))
+	httpMux.HandleFunc("GET /api/logs", s.withAuth(s.handleGetLogs))
 	httpMux.HandleFunc("GET /api/analytics", s.withAuth(s.handleGetAnalytics))
 	httpMux.HandleFunc("POST /api/analytics/reset", s.withAuth(s.handleResetAnalytics))
 	httpMux.HandleFunc("GET /api/blocking/status", s.withAuth(s.handleBlockingStatus))
@@ -126,7 +128,6 @@ func New(
 	return s, nil
 }
 
-// isSessionValid strictly validates the session cookie (never falls back to stale browser Basic Auth).
 func (s *Server) isSessionValid(r *http.Request) bool {
 	auth := s.store.Get().Auth
 	if auth.Password == "" {
@@ -155,7 +156,6 @@ func (s *Server) isAuthenticated(r *http.Request) bool {
 	if s.isSessionValid(r) {
 		return true
 	}
-	// Browser UI requests must authenticate via session cookie so Logout cannot be bypassed by cached Basic Auth.
 	if r.Header.Get("X-FluxDNS-UI") == "1" {
 		return false
 	}
@@ -437,13 +437,34 @@ func (s *Server) handleGetStats(w http.ResponseWriter, r *http.Request) {
 	_ = json.NewEncoder(w).Encode(s.stats.Snapshot())
 }
 
-func (s *Server) handleGetAnalytics(w http.ResponseWriter, r *http.Request) {
+func (s *Server) handleGetLogs(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query()
+	offset, _ := strconv.Atoi(q.Get("offset"))
+	limit, _ := strconv.Atoi(q.Get("limit"))
+	if limit <= 0 {
+		limit = 50
+	}
+	afterTS, _ := strconv.ParseInt(q.Get("after"), 10, 64)
+
+	page := s.stats.QueryLogs(offset, limit, q.Get("filter"), q.Get("q"), q.Get("device"), afterTS)
 	w.Header().Set("Content-Type", "application/json")
-	_ = json.NewEncoder(w).Encode(s.stats.Analytics())
+	_ = json.NewEncoder(w).Encode(page)
+}
+
+func (s *Server) handleGetAnalytics(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query()
+	rangeKey := q.Get("range")
+	if rangeKey == "" {
+		rangeKey = "24h"
+	}
+	device := q.Get("device")
+
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(s.stats.Analytics(rangeKey, device))
 }
 
 func (s *Server) handleResetAnalytics(w http.ResponseWriter, r *http.Request) {
-	s.stats.Reset()
+	_ = s.stats.Reset()
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(map[string]string{"status": "reset"})
 }
