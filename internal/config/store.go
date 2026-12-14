@@ -10,9 +10,13 @@ import (
 	"sync/atomic"
 )
 
+type AuthConfig struct {
+	Username string `json:"username"`
+	Password string `json:"password"`
+}
+
 type TLSConfig struct {
-	// Mode: "none" | "autocert" (built-in Let's Encrypt) | "files" (cert/key files)
-	Mode     string `json:"mode"`
+	Mode     string `json:"mode"` // "none" | "autocert" | "files"
 	Domain   string `json:"domain"`
 	CertFile string `json:"cert_file"`
 	KeyFile  string `json:"key_file"`
@@ -22,7 +26,7 @@ type TLSConfig struct {
 type UpstreamConfig struct {
 	Strategy   string   `json:"strategy"` // "parallel_best" | "random"
 	TimeoutSec int      `json:"timeout_sec"`
-	Servers    []string `json:"servers"` // e.g. "1.1.1.1:53", "https://dns.quad9.net/dns-query", "tls://1.1.1.1:853"
+	Servers    []string `json:"servers"`
 }
 
 type BlockingConfig struct {
@@ -49,9 +53,10 @@ type SecurityConfig struct {
 }
 
 type Config struct {
-	ListenDNS string            `json:"listen_dns"` // e.g. ":53" or ":5353" for testing
-	ListenDoT string            `json:"listen_dot"` // ":853" for Android Private DNS
-	ListenWeb string            `json:"listen_web"` // ":8080" Web Dashboard & DoH
+	ListenDNS string            `json:"listen_dns"`
+	ListenDoT string            `json:"listen_dot"`
+	ListenWeb string            `json:"listen_web"`
+	Auth      AuthConfig        `json:"auth"`
 	TLS       TLSConfig         `json:"tls"`
 	Upstreams UpstreamConfig    `json:"upstreams"`
 	Blocking  BlockingConfig    `json:"blocking"`
@@ -62,9 +67,13 @@ type Config struct {
 
 func Default() Config {
 	return Config{
-		ListenDNS: ":5353", // Change to ":53" in production (with root or CAP_NET_BIND_SERVICE)
-		ListenDoT: ":853",  // Android Private DNS strictly requires port 853
+		ListenDNS: ":5353",
+		ListenDoT: ":853",
 		ListenWeb: ":8080",
+		Auth: AuthConfig{
+			Username: "admin",
+			Password: "", // Empty = no login prompt until you set one in Dashboard
+		},
 		TLS: TLSConfig{
 			Mode:     "none",
 			Domain:   "",
@@ -131,19 +140,16 @@ func NewStore(path string) (*Store, error) {
 	return s, nil
 }
 
-// Get returns an immutable snapshot of the active config (lock-free).
 func (s *Store) Get() *Config {
 	return s.current.Load()
 }
 
-// OnChange registers a callback fired whenever config is updated via the Web Dashboard.
 func (s *Store) OnChange(fn func(*Config)) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.watchers = append(s.watchers, fn)
 }
 
-// Replace validates, persists atomically, swaps the in-memory pointer, and notifies live resolvers.
 func (s *Store) Replace(next Config) error {
 	if len(next.Upstreams.Servers) == 0 {
 		return errors.New("at least one upstream server is required")
@@ -158,7 +164,6 @@ func (s *Store) Replace(next Config) error {
 		next.CustomDNS = map[string]string{}
 	}
 
-	// Deep copy via JSON round-trip so the stored snapshot can never be mutated externally.
 	raw, err := json.Marshal(&next)
 	if err != nil {
 		return err
