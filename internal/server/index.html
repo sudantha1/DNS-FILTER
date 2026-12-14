@@ -1,0 +1,207 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>FluxDNS Dashboard</title>
+<style>
+  :root { --bg:#000; --card:#0d0d0f; --border:#1f1f24; --text:#f4f4f5; --muted:#8e8e93; --accent:#22c55e; --danger:#ef4444; --blue:#3b82f6; }
+  * { box-sizing:border-box; margin:0; padding:0; font-family:system-ui,-apple-system,sans-serif; }
+  body { background:var(--bg); color:var(--text); padding:20px; max-width:1100px; margin:auto; }
+  header { display:flex; justify-content:space-between; align-items:center; margin-bottom:20px; border-bottom:1px solid var(--border); padding-bottom:14px; }
+  h1 { font-size:1.3rem; letter-spacing:.5px; }
+  .badge { font-size:.75rem; padding:4px 10px; border-radius:99px; background:#052e16; color:var(--accent); border:1px solid #14532d; }
+  .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(170px,1fr)); gap:12px; margin-bottom:20px; }
+  .card { background:var(--card); border:1px solid var(--border); border-radius:12px; padding:16px; }
+  .kpi-label { font-size:.78rem; color:var(--muted); margin-bottom:6px; }
+  .kpi-val { font-size:1.6rem; font-weight:700; }
+  .tabs { display:flex; gap:8px; margin-bottom:16px; }
+  .tab { background:var(--card); border:1px solid var(--border); color:var(--muted); padding:8px 16px; border-radius:8px; cursor:pointer; font-size:.88rem; }
+  .tab.active { color:var(--text); border-color:var(--accent); }
+  .panel { display:none; }
+  .panel.active { display:block; }
+  table { width:100%; border-collapse:collapse; font-size:.84rem; }
+  th,td { text-align:left; padding:10px 8px; border-bottom:1px solid var(--border); }
+  th { color:var(--muted); font-weight:500; }
+  .tag { padding:2px 7px; border-radius:6px; font-size:.74rem; font-weight:600; }
+  .RESOLVED { background:#172554; color:#60a5fa; }
+  .CACHED { background:#052e16; color:#4ade80; }
+  .BLOCKED,.REBIND { background:#450a0a; color:#f87171; }
+  .ERROR { background:#431407; color:#fb923c; }
+  label { display:block; font-size:.82rem; color:var(--muted); margin:12px 0 5px; }
+  input,select,textarea { width:100%; background:#050507; color:var(--text); border:1px solid var(--border); border-radius:8px; padding:9px 10px; font-size:.88rem; }
+  textarea { min-height:90px; font-family:monospace; }
+  .row { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
+  .btn { margin-top:16px; background:var(--accent); color:#000; border:none; padding:10px 20px; border-radius:8px; font-weight:700; cursor:pointer; }
+  .toast { margin-left:12px; font-size:.85rem; color:var(--accent); }
+  .hint { font-size:.78rem; color:var(--muted); margin-top:6px; line-height:1.4; }
+  @media(max-width:650px){ .row { grid-template-columns:1fr; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>FluxDNS</h1>
+  <span class="badge" id="ramBadge">RAM: -- MB</span>
+</header>
+
+<div class="grid">
+  <div class="card"><div class="kpi-label">Total Queries</div><div class="kpi-val" id="kTotal">0</div></div>
+  <div class="card"><div class="kpi-label">Blocked</div><div class="kpi-val" style="color:var(--danger)" id="kBlocked">0</div></div>
+  <div class="card"><div class="kpi-label">Cached</div><div class="kpi-val" style="color:var(--accent)" id="kCached">0</div></div>
+  <div class="card"><div class="kpi-label">Errors</div><div class="kpi-val" id="kErrors">0</div></div>
+</div>
+
+<div class="tabs">
+  <button class="tab active" onclick="showTab('logs',this)">Live Queries</button>
+  <button class="tab" onclick="showTab('settings',this)">Upstreams &amp; Core</button>
+  <button class="tab" onclick="showTab('tls',this)">Android Private DNS (DoT)</button>
+</div>
+
+<div id="logs" class="panel active card" style="overflow-x:auto">
+  <table>
+    <thead><tr><th>Time</th><th>Client</th><th>Proto</th><th>Domain</th><th>Type</th><th>Status</th><th>Latency</th></tr></thead>
+    <tbody id="logBody"></tbody>
+  </table>
+</div>
+
+<div id="settings" class="panel card">
+  <div class="row">
+    <div>
+      <label>Upstream Strategy</label>
+      <select id="fStrategy">
+        <option value="parallel_best">parallel_best (Race 2 Fastest)</option>
+        <option value="random">random (Single + Fallback)</option>
+      </select>
+    </div>
+    <div>
+      <label>Upstream Timeout (sec)</label>
+      <input type="number" id="fTimeout" min="1" max="30">
+    </div>
+  </div>
+  <label>Upstream DNS Servers (one per line: IP:53, https://..., tls://...)</label>
+  <textarea id="fUpstreams"></textarea>
+  <div class="row">
+    <div>
+      <label>Blocking Mode</label>
+      <select id="fBlockType">
+        <option value="zeroip">ZeroIP (0.0.0.0 / ::)</option>
+        <option value="nxdomain">NXDOMAIN</option>
+        <option value="refused">REFUSED</option>
+      </select>
+    </div>
+    <div>
+      <label>DNS Cache Enabled</label>
+      <select id="fCache">
+        <option value="true">Enabled</option>
+        <option value="false">Disabled</option>
+      </select>
+    </div>
+  </div>
+  <button class="btn" onclick="saveConfig()">Save &amp; Apply Live</button>
+  <span class="toast" id="toast1"></span>
+</div>
+
+<div id="tls" class="panel card">
+  <p class="hint">Android Private DNS uses <b>DNS-over-TLS (DoT)</b> on <b>TCP Port 853</b> and requires a valid public TLS certificate (self-signed certificates are rejected by Android).</p>
+  <div class="row">
+    <div>
+      <label>TLS Mode</label>
+      <select id="fTlsMode">
+        <option value="none">Disabled (UDP/TCP Only)</option>
+        <option value="autocert">Built-in Let's Encrypt (Auto-TLS via Port 80)</option>
+        <option value="files">Certificate Files (Certbot / acme.sh)</option>
+      </select>
+    </div>
+    <div>
+      <label>Private DNS Hostname (Android Private DNS Name)</label>
+      <input id="fTlsDomain" placeholder="dns.yourdomain.com">
+    </div>
+  </div>
+  <div class="row">
+    <div><label>Cert File Path (for files mode)</label><input id="fCertFile" placeholder="/etc/letsencrypt/live/.../fullchain.pem"></div>
+    <div><label>Key File Path (for files mode)</label><input id="fKeyFile" placeholder="/etc/letsencrypt/live/.../privkey.pem"></div>
+  </div>
+  <p class="hint">Note: Changing TLS mode or listening ports saves to state.json and activates on next restart; Upstream changes apply live immediately.</p>
+  <button class="btn" onclick="saveConfig()">Save TLS Settings</button>
+  <span class="toast" id="toast2"></span>
+</div>
+
+<script>
+let cfg = null;
+
+function showTab(id, el) {
+  document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
+  document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+  document.getElementById(id).classList.add('active');
+  el.classList.add('active');
+}
+
+async function loadConfig() {
+  const res = await fetch('/api/config');
+  cfg = await res.json();
+  document.getElementById('fStrategy').value = cfg.upstreams.strategy;
+  document.getElementById('fTimeout').value = cfg.upstreams.timeout_sec;
+  document.getElementById('fUpstreams').value = (cfg.upstreams.servers || []).join('\n');
+  document.getElementById('fBlockType').value = cfg.blocking.block_type;
+  document.getElementById('fCache').value = String(cfg.caching.enabled);
+  document.getElementById('fTlsMode').value = cfg.tls.mode || 'none';
+  document.getElementById('fTlsDomain').value = cfg.tls.domain || '';
+  document.getElementById('fCertFile').value = cfg.tls.cert_file || '';
+  document.getElementById('fKeyFile').value = cfg.tls.key_file || '';
+}
+
+async function saveConfig() {
+  if (!cfg) return;
+  cfg.upstreams.strategy = document.getElementById('fStrategy').value;
+  cfg.upstreams.timeout_sec = parseInt(document.getElementById('fTimeout').value, 10) || 3;
+  cfg.upstreams.servers = document.getElementById('fUpstreams').value.split('\n').map(s => s.trim()).filter(Boolean);
+  cfg.blocking.block_type = document.getElementById('fBlockType').value;
+  cfg.caching.enabled = document.getElementById('fCache').value === 'true';
+  cfg.tls.mode = document.getElementById('fTlsMode').value;
+  cfg.tls.domain = document.getElementById('fTlsDomain').value.trim();
+  cfg.tls.cert_file = document.getElementById('fCertFile').value.trim();
+  cfg.tls.key_file = document.getElementById('fKeyFile').value.trim();
+
+  const res = await fetch('/api/config', {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(cfg)
+  });
+  const msg = res.ok ? 'Saved & applied!' : ('Error: ' + await res.text());
+  ['toast1','toast2'].forEach(id => {
+    const el = document.getElementById(id);
+    el.textContent = msg;
+    setTimeout(() => el.textContent = '', 3000);
+  });
+}
+
+async function refreshStats() {
+  try {
+    const res = await fetch('/api/stats');
+    const s = await res.json();
+    document.getElementById('kTotal').textContent = s.total_queries;
+    document.getElementById('kBlocked').textContent = s.blocked_queries;
+    document.getElementById('kCached').textContent = s.cached_queries;
+    document.getElementById('kErrors').textContent = s.error_queries;
+    document.getElementById('ramBadge').textContent = `RAM: ${s.heap_mb.toFixed(1)} MB | G: ${s.goroutines}`;
+
+    const rows = (s.recent || []).slice(0, 50).map(q => `
+      <tr>
+        <td>${q.timestamp}</td>
+        <td>${q.client_id ? q.client_id + ' (' + q.client_ip + ')' : q.client_ip}</td>
+        <td>${q.protocol}</td>
+        <td>${q.domain}</td>
+        <td>${q.qtype}</td>
+        <td><span class="tag ${q.status}">${q.status}</span></td>
+        <td>${q.latency_ms.toFixed(1)} ms</td>
+      </tr>`).join('');
+    document.getElementById('logBody').innerHTML = rows || '<tr><td colspan="7" style="color:var(--muted)">No queries yet...</td></tr>';
+  } catch {}
+}
+
+loadConfig();
+refreshStats();
+setInterval(refreshStats, 2000);
+</script>
+</body>
+</html>
