@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"crypto/subtle"
 	_ "embed"
 	"encoding/base64"
 	"encoding/json"
@@ -76,14 +77,14 @@ func New(
 	}
 
 	httpMux := http.NewServeMux()
-	httpMux.HandleFunc("GET /{$}", s.handleDashboard)
-	httpMux.HandleFunc("GET /api/config", s.handleGetConfig)
-	httpMux.HandleFunc("PUT /api/config", s.handlePutConfig)
-	httpMux.HandleFunc("GET /api/stats", s.handleGetStats)
-	httpMux.HandleFunc("GET /api/blocking/status", s.handleBlockingStatus)
-	httpMux.HandleFunc("POST /api/blocking/refresh", s.handleBlockingRefresh)
-	httpMux.HandleFunc("GET /api/cache/status", s.handleCacheStatus)
-	httpMux.HandleFunc("POST /api/cache/flush", s.handleCacheFlush)
+	httpMux.HandleFunc("GET /{$}", s.withAuth(s.handleDashboard))
+	httpMux.HandleFunc("GET /api/config", s.withAuth(s.handleGetConfig))
+	httpMux.HandleFunc("PUT /api/config", s.withAuth(s.handlePutConfig))
+	httpMux.HandleFunc("GET /api/stats", s.withAuth(s.handleGetStats))
+	httpMux.HandleFunc("GET /api/blocking/status", s.withAuth(s.handleBlockingStatus))
+	httpMux.HandleFunc("POST /api/blocking/refresh", s.withAuth(s.handleBlockingRefresh))
+	httpMux.HandleFunc("GET /api/cache/status", s.withAuth(s.handleCacheStatus))
+	httpMux.HandleFunc("POST /api/cache/flush", s.withAuth(s.handleCacheFlush))
 	httpMux.HandleFunc("/dns-query", s.handleDoH)
 
 	s.webServer = &http.Server{
@@ -93,6 +94,29 @@ func New(
 	}
 
 	return s, nil
+}
+
+func (s *Server) withAuth(next http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		auth := s.store.Get().Auth
+		if auth.Password == "" {
+			next(w, r)
+			return
+		}
+		user, pass, ok := r.BasicAuth()
+		expectedUser := auth.Username
+		if expectedUser == "" {
+			expectedUser = "admin"
+		}
+		userOK := subtle.ConstantTimeCompare([]byte(user), []byte(expectedUser)) == 1
+		passOK := subtle.ConstantTimeCompare([]byte(pass), []byte(auth.Password)) == 1
+		if !ok || !userOK || !passOK {
+			w.Header().Set("WWW-Authenticate", `Basic realm="FluxDNS"`)
+			http.Error(w, "Unauthorized", http.StatusUnauthorized)
+			return
+		}
+		next(w, r)
+	}
 }
 
 func (s *Server) Start() error {
