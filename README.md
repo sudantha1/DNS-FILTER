@@ -190,9 +190,3 @@ Open apps or browse websites, then check the FluxDNS **Analytics** and **Logs** 
 sudo journalctl -u fluxdns -n 50 --no-pager
 
 ```
-
-
-
-```
-
-```
