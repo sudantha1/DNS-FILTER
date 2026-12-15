@@ -1,4 +1,3 @@
-මෙන්න VPS එකේ FluxDNS ස්ථාපනය කිරීමේ සිට `systemd` 24/7 ක්‍රියාත්මක කිරීම සහ `Dynu.com` (`dns_dynu`) හරහා Root + Wildcard TLS certificates සමඟ per-device Private DNS (DoT) ක්‍රියාත්මක කරන තෙක් සම්පූර්ණ `README.md` එක:
 
 ```markdown
 # FluxDNS — 24/7 VPS Deployment & Per-Device DoT (Dynu Wildcard TLS) Guide
