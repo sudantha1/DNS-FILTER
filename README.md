@@ -1,5 +1,3 @@
-
-```markdown
 # FluxDNS — 24/7 VPS Deployment & Per-Device DoT (Dynu Wildcard TLS) Guide
 
 A complete guide to deploying **FluxDNS** on an Ubuntu VPS as a 24/7 `systemd` service with **DNS-over-TLS (DoT)** support for both the root domain (`<subdomain>.mywire.org`) and wildcard subdomains (`<device>.<subdomain>.mywire.org`) using **Dynu.com** and **`acme.sh`**.
@@ -29,7 +27,6 @@ SSH into your VPS and create the FluxDNS directory structure:
 ```bash
 mkdir -p /home/ubuntu/fluxdns/data/certs
 cd /home/ubuntu/fluxdns
-
 ```
 
 Place your `fluxdns` binary (and any required config/assets) in `/home/ubuntu/fluxdns`, ensure it is executable, and grant permission to bind privileged ports (`53`, `853`) without running as root:
@@ -37,7 +34,6 @@ Place your `fluxdns` binary (and any required config/assets) in `/home/ubuntu/fl
 ```bash
 chmod +x /home/ubuntu/fluxdns/fluxdns
 sudo setcap 'cap_net_bind_service=+ep' /home/ubuntu/fluxdns/fluxdns
-
 ```
 
 ---
@@ -66,7 +62,6 @@ LimitNOFILE=65536
 [Install]
 WantedBy=multi-user.target
 EOF
-
 ```
 
 Reload `systemd`, enable the service, and start FluxDNS:
@@ -75,7 +70,6 @@ Reload `systemd`, enable the service, and start FluxDNS:
 sudo systemctl daemon-reload
 sudo systemctl enable --now fluxdns
 sudo systemctl status fluxdns --no-pager
-
 ```
 
 ---
@@ -84,16 +78,12 @@ sudo systemctl status fluxdns --no-pager
 
 1. Log in to **[Dynu.com](https://www.dynu.com/)** and go to **DDNS Services** -> **Add**.
 2. Create a free hostname (e.g., `shadow-drk.mywire.org`):
-* Set **IPv4 Address** to your VPS public IP (e.g., `129.150.38.160`).
-* Enable **Wildcard Alias** so `*.shadow-drk.mywire.org` resolves to the same IP.
-* Save the DDNS entry.
-
-
+   * Set **IPv4 Address** to your VPS public IP (e.g., `129.150.38.160`).
+   * Enable **Wildcard Alias** so `*.shadow-drk.mywire.org` resolves to the same IP.
+   * Save the DDNS entry.
 3. Go to Dynu **API Credentials** and generate/copy:
-* **Client ID** (`Dynu_ClientId`)
-* **Secret** (`Dynu_Secret`)
-
-
+   * **Client ID** (`Dynu_ClientId`)
+   * **Secret** (`Dynu_Secret`)
 
 > **Security Note:** Never share or commit your `Dynu_Secret` in screenshots or repositories. If exposed, rotate it in the Dynu dashboard and update `~/.acme.sh/<domain>_ecc/<domain>.conf`.
 
@@ -104,9 +94,8 @@ sudo systemctl status fluxdns --no-pager
 Install `acme.sh` on the VPS if not already installed:
 
 ```bash
-curl [https://get.acme.sh](https://get.acme.sh) | sh -s email=your-email@example.com
+curl https://get.acme.sh | sh -s email=your-email@example.com
 source ~/.bashrc
-
 ```
 
 Issue a single Let's Encrypt certificate covering **both** the root domain and wildcard subdomains using `dns_dynu`:
@@ -119,7 +108,6 @@ export Dynu_Secret="<YOUR_DYNU_SECRET>"
   -d "shadow-drk.mywire.org" \
   -d "*.shadow-drk.mywire.org" \
   --dnssleep 30
-
 ```
 
 Wait for the output to show **`Cert success`**. Because Dynu supports multiple TXT records and API automation, both the root and wildcard challenges verify cleanly.
@@ -135,14 +123,12 @@ Install the issued certificate and private key into `/home/ubuntu/fluxdns/data/c
   --key-file /home/ubuntu/fluxdns/data/certs/privkey.pem \
   --fullchain-file /home/ubuntu/fluxdns/data/certs/fullchain.pem \
   --reloadcmd "sudo systemctl restart fluxdns"
-
 ```
 
 Verify the certificate files exist:
 
 ```bash
 ls -la /home/ubuntu/fluxdns/data/certs/
-
 ```
 
 ---
@@ -151,17 +137,14 @@ ls -la /home/ubuntu/fluxdns/data/certs/
 
 1. Open the FluxDNS web dashboard (`http://<YOUR_VPS_IP>:8080`) and go to the **Setup** tab.
 2. Under **Android Private DNS (DoT / TLS)**, configure:
-* **TLS Mode:** `Certificate Files (Certbot / acme.sh)`
-* **Private DNS Hostname:** `shadow-drk.mywire.org`
-* **Cert File:** `/home/ubuntu/fluxdns/data/certs/fullchain.pem`
-* **Key File:** `/home/ubuntu/fluxdns/data/certs/privkey.pem`
-
-
+   * **TLS Mode:** `Certificate Files (Certbot / acme.sh)`
+   * **Private DNS Hostname:** `shadow-drk.mywire.org`
+   * **Cert File:** `/home/ubuntu/fluxdns/data/certs/fullchain.pem`
+   * **Key File:** `/home/ubuntu/fluxdns/data/certs/privkey.pem`
 3. Click **Save TLS Settings** and restart FluxDNS:
 
 ```bash
 sudo systemctl restart fluxdns
-
 ```
 
 ---
@@ -174,7 +157,6 @@ On Android (**Settings -> Network & internet -> Private DNS -> Private DNS provi
 * **Per-device hostname:** `phone.shadow-drk.mywire.org`, `laptop.shadow-drk.mywire.org`, `tab.shadow-drk.mywire.org`
 
 Open apps or browse websites, then check the FluxDNS **Analytics** and **Logs** tabs:
-
 * Device names (such as `phone`) appear in the device filter dropdown.
 * Queries, block rates, and resolved domains are tracked live.
 
@@ -185,7 +167,7 @@ Open apps or browse websites, then check the FluxDNS **Analytics** and **Logs** 
 * **Why not DuckDNS alone for Root + Wildcard together?** DuckDNS only maintains a single TXT record at a time, causing concurrent root and wildcard ACME TXT challenges to overwrite each other.
 * **Why not ClouDNS Free API?** ClouDNS restricts HTTP API access to paid plans, whereas Dynu provides free API access compatible with `dns_dynu`.
 * **Check service logs:**
+
 ```bash
 sudo journalctl -u fluxdns -n 50 --no-pager
-
 ```
